@@ -9,6 +9,12 @@ import logging
 from typing import Dict, Any, Optional
 from .base import BaseIntentClassifier, IntentType, ClassificationResult
 
+# Import company context
+try:
+    from ...config import COMPANY_CONTEXT
+except ImportError:
+    COMPANY_CONTEXT = "Beautiful Homes is a home decor platform, not a paint store."
+
 logger = logging.getLogger(__name__)
 
 
@@ -79,6 +85,8 @@ class OpenAIIntentClassifier(BaseIntentClassifier):
         try:
             # Create classification prompt
             prompt = f"""
+            {COMPANY_CONTEXT}
+            
             Classify the user's intent into exactly one of these categories:
             - META: Categories, greetings, help, about assistant, list categories
             - PRODUCT: Product searches, specific items, find products, show me products

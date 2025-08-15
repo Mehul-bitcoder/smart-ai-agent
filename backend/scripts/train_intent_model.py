@@ -153,6 +153,31 @@ class DeBERTaIntentTrainer:
 
         return texts, labels
 
+    def load_data_from_list(
+        self, data_list: List[Dict[str, str]]
+    ) -> Tuple[List[str], List[int]]:
+        """Load and prepare training data from a list of dictionaries"""
+        logger.info(f"Loading data from list with {len(data_list)} samples")
+
+        # Extract text and intent from the data list
+        texts = [item["text"] for item in data_list]
+        intents = [item["intent"] for item in data_list]
+
+        # Create intent mapping
+        unique_intents = sorted(list(set(intents)))
+        self.intent_mapping = {intent: idx for idx, intent in enumerate(unique_intents)}
+        self.reverse_mapping = {
+            idx: intent for intent, idx in self.intent_mapping.items()
+        }
+
+        # Convert intents to numeric labels
+        labels = [self.intent_mapping[intent] for intent in intents]
+
+        logger.info(f"Loaded {len(texts)} samples with {len(unique_intents)} intents")
+        logger.info(f"Intent mapping: {self.intent_mapping}")
+
+        return texts, labels
+
     def prepare_dataset(self, texts: List[str], labels: List[int]) -> Dataset:
         """Prepare dataset for training"""
         logger.info("Preparing dataset...")
@@ -369,78 +394,93 @@ class DeBERTaIntentTrainer:
 
 
 def combine_training_data():
-    """Combine all JSONL files from data/training/intent folder"""
-    training_dir = "data/training/intent"
+    """Combine all JSONL files from data/training/intent and blogs folders"""
     all_data = []
     seen_entries = set()
 
-    # Check if directory exists
-    if not os.path.exists(training_dir):
-        raise FileNotFoundError(f"Training directory not found: {training_dir}")
+    # Define training directories
+    training_dirs = ["data/training/intent", "data/training/blogs"]
 
-    # Check if directory has JSONL files
-    jsonl_files = [f for f in os.listdir(training_dir) if f.endswith(".jsonl")]
-    if not jsonl_files:
-        raise ValueError(f"No JSONL files found in {training_dir}")
+    print("📖 Reading training data from multiple directories...")
 
-    print("📖 Reading training data from JSONL files...")
+    for training_dir in training_dirs:
+        # Check if directory exists
+        if not os.path.exists(training_dir):
+            print(f"   ⚠️  Directory not found: {training_dir}")
+            continue
 
-    for file in jsonl_files:
-        file_path = os.path.join(training_dir, file)
-        print(f"   Reading {file}...")
+        # Check if directory has JSONL files
+        jsonl_files = [f for f in os.listdir(training_dir) if f.endswith(".jsonl")]
+        if not jsonl_files:
+            print(f"   ⚠️  No JSONL files found in {training_dir}")
+            continue
 
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                for line_num, line in enumerate(f, 1):
-                    line = line.strip()
-                    if not line:
-                        continue
+        print(f"   📁 Processing {training_dir} with {len(jsonl_files)} files...")
 
-                    try:
-                        data = json.loads(line)
-                        # Validate required fields
-                        if "text" not in data or "intent" not in data:
-                            print(
-                                f"   ⚠️  Skipping invalid data in {file} line {line_num}: missing text or intent"
-                            )
+        for file in jsonl_files:
+            file_path = os.path.join(training_dir, file)
+            print(f"      Reading {file}...")
+
+            try:
+                with open(file_path, "r", encoding="utf-8") as f:
+                    for line_num, line in enumerate(f, 1):
+                        line = line.strip()
+                        if not line:
                             continue
 
-                        # Create unique key to avoid duplicates
-                        entry_key = f"{data['text'].lower().strip()}_{data['intent']}"
+                        try:
+                            data = json.loads(line)
+                            # Validate required fields
+                            if "text" not in data or "intent" not in data:
+                                print(
+                                    f"      ⚠️  Skipping invalid data in {file} line {line_num}: missing text or intent"
+                                )
+                                continue
 
-                        if entry_key not in seen_entries:
-                            all_data.append(
-                                {"text": data["text"].strip(), "intent": data["intent"]}
+                            # Create unique key to avoid duplicates
+                            entry_key = (
+                                f"{data['text'].lower().strip()}_{data['intent']}"
                             )
-                            seen_entries.add(entry_key)
-                    except json.JSONDecodeError as e:
-                        print(f"   ⚠️  Skipping invalid JSON in {file} line {line_num}")
-                        continue
-        except Exception as e:
-            print(f"   ❌ Error reading {file}: {e}")
-            continue
+
+                            if entry_key not in seen_entries:
+                                all_data.append(
+                                    {
+                                        "text": data["text"].strip(),
+                                        "intent": data["intent"],
+                                    }
+                                )
+                                seen_entries.add(entry_key)
+                        except json.JSONDecodeError as e:
+                            print(
+                                f"      ⚠️  Skipping invalid JSON in {file} line {line_num}"
+                            )
+                            continue
+            except Exception as e:
+                print(f"      ❌ Error reading {file}: {e}")
+                continue
 
     # Check if we have any data
     if not all_data:
         raise ValueError("No valid training examples found in JSONL files")
 
-    # Save combined data
-    output_file = "data/training/combined_intent_data.csv"
-    os.makedirs(os.path.dirname(output_file), exist_ok=True)
-
-    df = pd.DataFrame(all_data)
-    df.to_csv(output_file, index=False)
-
-    print(f"✅ Combined {len(df)} unique training examples")
+    print(f"✅ Combined {len(all_data)} unique training examples")
     print(f"📊 Intent distribution:")
-    print(df["intent"].value_counts())
-    print(f"💾 Saved to: {output_file}")
 
-    return output_file
+    # Count intents without creating DataFrame
+    intent_counts = {}
+    for item in all_data:
+        intent = item["intent"]
+        intent_counts[intent] = intent_counts.get(intent, 0) + 1
+
+    # Display intent distribution
+    for intent, count in sorted(intent_counts.items()):
+        print(f"   - {intent}: {count}")
+
+    return all_data
 
 
 def main():
-    """Main training function - automatically reads from data/training/intent"""
+    """Main training function - automatically reads from data/training/intent and blogs"""
 
     import argparse
 
@@ -460,7 +500,7 @@ def main():
 
         # Step 1: Combine training data
         print("\n1️⃣ Combining training data...")
-        data_file = combine_training_data()
+        combined_data = combine_training_data()
 
         # Step 2: Initialize trainer
         print("\n2️⃣ Initializing trainer...")
@@ -468,7 +508,7 @@ def main():
 
         # Step 3: Load and split data
         print("\n3️⃣ Loading and splitting data...")
-        texts, labels = trainer.load_data(data_file)
+        texts, labels = trainer.load_data_from_list(combined_data)
 
         # Validate we have enough data for splitting
         if len(texts) < 10:
@@ -511,7 +551,9 @@ def main():
 
     except FileNotFoundError as e:
         print(f"❌ File error: {e}")
-        print("💡 Make sure the data/training/intent directory exists with JSONL files")
+        print(
+            "💡 Make sure the data/training/intent and data/training/blogs directories exist with JSONL files"
+        )
         return 1
     except ValueError as e:
         print(f"❌ Data error: {e}")

@@ -1,17 +1,20 @@
 """
 Improved Hybrid Intent Classifier
 
-This module provides an improved hybrid intent classification system with:
-- Confidence-based fallback (only fallback if model confidence < 0.5)
-- Intent-specific rules instead of catch-all mapping
-- Better edge case handling
-- OpenAI as third fallback option
+This module provides a robust hybrid intent classification system with multiple fallback strategies.
 """
 
 import time
 import logging
 from typing import Dict, Any, Optional, List
 from .base import BaseIntentClassifier, IntentType, ClassificationResult
+
+# Import company context
+try:
+    from ...config import COMPANY_CONTEXT
+except ImportError:
+    COMPANY_CONTEXT = "Beautiful Homes is a home decor platform, not a paint store."
+
 from .huggingface_classifier import HuggingFaceIntentClassifier
 from .rule_based_classifier import RuleBasedIntentClassifier
 from .openai_classifier import OpenAIIntentClassifier
@@ -310,11 +313,15 @@ class ImprovedHybridIntentClassifier(BaseIntentClassifier):
                     f"🎯 TRYING PRIMARY CLASSIFIER: {self.primary_classifier_type}"
                 )
                 primary_result = self.primary_classifier.classify_intent(user_message)
-                primary_confidence = primary_result.confidence
-                self._primary_used += 1
-                logger.info(
-                    f"✅ PRIMARY CLASSIFIER RESULT: {primary_result.intent.value} (confidence: {primary_confidence:.3f})"
-                )
+                if primary_result and hasattr(primary_result, "confidence"):
+                    primary_confidence = primary_result.confidence
+                    self._primary_used += 1
+                    logger.info(
+                        f"✅ PRIMARY CLASSIFIER RESULT: {primary_result.intent.value} (confidence: {primary_confidence:.3f})"
+                    )
+                else:
+                    logger.warning("❌ PRIMARY CLASSIFIER RETURNED INVALID RESULT")
+                    primary_result = None
             except Exception as e:
                 logger.warning(f"❌ PRIMARY CLASSIFIER FAILED: {e}")
                 primary_result = None
@@ -348,23 +355,27 @@ class ImprovedHybridIntentClassifier(BaseIntentClassifier):
                     fallback_result = self.fallback_classifier.classify_intent(
                         user_message
                     )
-                    fallback_confidence = fallback_result.confidence
-                    self._fallback_used += 1
-                    logger.info(
-                        f"✅ FALLBACK CLASSIFIER RESULT: {fallback_result.intent.value} (confidence: {fallback_confidence:.3f})"
-                    )
+                    if fallback_result and hasattr(fallback_result, "confidence"):
+                        fallback_confidence = fallback_result.confidence
+                        self._fallback_used += 1
+                        logger.info(
+                            f"✅ FALLBACK CLASSIFIER RESULT: {fallback_result.intent.value} (confidence: {fallback_confidence:.3f})"
+                        )
 
-                    # Apply intent-specific rules to fallback result
-                    final_result = self._apply_intent_specific_rules(
-                        fallback_result, user_message
-                    )
-                    final_result.method = (
-                        f"improved_hybrid_{self.fallback_classifier_type}_fallback"
-                    )
-                    final_result.reasoning += f" (fallback classifier, primary confidence: {primary_confidence:.3f})"
-                    logger.info(
-                        f"🎉 FINAL RESULT - FALLBACK SUCCESS: {final_result.intent.value} (confidence: {final_result.confidence:.3f}, method: {final_result.method})"
-                    )
+                        # Apply intent-specific rules to fallback result
+                        final_result = self._apply_intent_specific_rules(
+                            fallback_result, user_message
+                        )
+                        final_result.method = (
+                            f"improved_hybrid_{self.fallback_classifier_type}_fallback"
+                        )
+                        final_result.reasoning += f" (fallback classifier, primary confidence: {primary_confidence:.3f})"
+                        logger.info(
+                            f"🎉 FINAL RESULT - FALLBACK SUCCESS: {final_result.intent.value} (confidence: {final_result.confidence:.3f}, method: {final_result.method})"
+                        )
+                    else:
+                        logger.warning("❌ FALLBACK CLASSIFIER RETURNED INVALID RESULT")
+                        fallback_result = None
                 except Exception as e:
                     logger.warning(f"❌ FALLBACK CLASSIFIER FAILED: {e}")
                     fallback_result = None
@@ -378,21 +389,36 @@ class ImprovedHybridIntentClassifier(BaseIntentClassifier):
                 try:
                     logger.info("🔄 TRYING OPENAI AS THIRD FALLBACK CLASSIFIER")
                     openai_result = self.openai_classifier.classify_intent(user_message)
-                    openai_confidence = openai_result.confidence
-                    self._openai_fallback_used += 1
-                    logger.info(
-                        f"✅ OPENAI FALLBACK RESULT: {openai_result.intent.value} (confidence: {openai_confidence:.3f})"
-                    )
+                    if openai_result and hasattr(openai_result, "confidence"):
+                        openai_confidence = openai_result.confidence
+                        self._openai_fallback_used += 1
+                        logger.info(
+                            f"✅ OPENAI FALLBACK RESULT: {openai_result.intent.value} (confidence: {openai_confidence:.3f})"
+                        )
 
-                    # Apply intent-specific rules to OpenAI result
-                    final_result = self._apply_intent_specific_rules(
-                        openai_result, user_message
-                    )
-                    final_result.method = "improved_hybrid_openai_third_fallback"
-                    final_result.reasoning += f" (OpenAI third fallback, primary confidence: {primary_confidence:.3f})"
-                    logger.info(
-                        f"🎉 FINAL RESULT - OPENAI FALLBACK SUCCESS: {final_result.intent.value} (confidence: {final_result.confidence:.3f}, method: {final_result.method})"
-                    )
+                        # Apply intent-specific rules to OpenAI result
+                        final_result = self._apply_intent_specific_rules(
+                            openai_result, user_message
+                        )
+                        final_result.method = "improved_hybrid_openai_third_fallback"
+                        final_result.reasoning += f" (OpenAI third fallback, primary confidence: {primary_confidence:.3f})"
+                        logger.info(
+                            f"🎉 FINAL RESULT - OPENAI FALLBACK SUCCESS: {final_result.intent.value} (confidence: {final_result.confidence:.3f}, method: {final_result.method})"
+                        )
+                    else:
+                        logger.warning("❌ OPENAI CLASSIFIER RETURNED INVALID RESULT")
+                        # Last resort: return clarify intent
+                        final_result = ClassificationResult(
+                            intent=IntentType.CLARIFY,
+                            confidence=0.1,
+                            method=self.name,
+                            reasoning="OpenAI classifier returned invalid result",
+                            scores={IntentType.CLARIFY: 0.1},
+                            processing_time=time.time() - start_time,
+                        )
+                        logger.error(
+                            "💥 OPENAI CLASSIFIER RETURNED INVALID RESULT - USING CLARIFY INTENT"
+                        )
                 except Exception as e:
                     logger.warning(f"❌ OPENAI FALLBACK CLASSIFIER FAILED: {e}")
                     # Last resort: return clarify intent

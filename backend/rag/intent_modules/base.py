@@ -18,6 +18,7 @@ class IntentType(str, Enum):
     GREETING = "greeting"
     HELP = "help"
     CATEGORY_LIST = "category_list"
+    BLOG_QUERY = "blog_query"  # New intent type for Phase 3
     PRODUCT_SEARCH = "product_search"
     BUDGET_QUERY = "budget_query"
     PRODUCT_DETAIL = "product_detail"

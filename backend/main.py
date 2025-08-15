@@ -16,6 +16,9 @@ from logging_config import setup_intent_classification_logging
 # Load environment variables
 load_dotenv(".env", override=True)  # override=True ensures .env takes precedence
 
+# Debug flag - set to True to enable verbose logging
+DEBUG_MODE = os.getenv("DEBUG_MODE", "false").lower() == "true"
+
 # Import config after loading environment variables
 from config import get_openai_key, validate_openai_key
 
@@ -86,6 +89,17 @@ retriever = ExcelRetriever(DATA_DIR, OPENAI_API_KEY)
 langgraph_agent = build_langgraph_agent(retriever, OPENAI_API_KEY)
 
 
+def debug_log(message: str, data: any = None):
+    """Conditional debug logging - only logs when DEBUG_MODE is True"""
+    if DEBUG_MODE:
+        timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if data:
+            print(f"[{timestamp}] 🔍 DEBUG: {message}")
+            print(f"[{timestamp}] 🔍 DEBUG DATA: {data}")
+        else:
+            print(f"[{timestamp}] 🔍 DEBUG: {message}")
+
+
 import json
 
 
@@ -133,43 +147,55 @@ async def chat_endpoint(request: ChatRequest):
     end_time = time.time()
     response_time = end_time - start_time
 
-    print(f"[{timestamp}] Backend response type: {type(response)}")
-    print(f"[{timestamp}] Backend response: {response}")
-    print(f"[{timestamp}] Response time: {response_time:.2f} seconds")
+    # Log response summary (not full content to avoid clutter)
+    response_type = "unknown"
+    if isinstance(response, dict):
+        response_type = response.get("type", "dict")
+    elif isinstance(response, list):
+        response_type = "list"
+    elif isinstance(response, BaseModel):
+        response_type = "BaseModel"
+    else:
+        response_type = type(response).__name__
+
+    print(
+        f"[{timestamp}] Response summary: type={response_type}, time={response_time:.2f}s"
+    )
+
+    # Debug logging (only when DEBUG_MODE is True)
+    debug_log("Full response data", response)
 
     # Ensure response is JSON-serializable
     if isinstance(response, BaseModel):
         response = response.model_dump()
 
-            # Check if response is already a dict (product suggestion) or string
-        if isinstance(response, dict):
-            response_type = response.get("type")
-            if response_type in [
-                "product_suggestion",
-                "category_not_found",
-                "budget_constraint",
-                "clarification",
-                "error",
-                "greeting",  # Added to handle greeting responses
-                "category_list",  # Added to handle category list responses
-                "product_detail",  # Added to handle product detail responses
-                "competitor_redirect",  # Added to handle competitor redirect responses
-                "competitor_budget_redirect",  # Added to handle competitor budget redirect responses
-                "text",  # Added to handle text responses (like warranty info)
-            ]:
-                print(f"[{timestamp}] Returning {response_type}")
-                result = {"response": response, "type": response_type}
-                print(f"[{timestamp}] Returning to frontend: {result}")
-                return result
+    # Check if response is already a dict (product suggestion) or string
+    if isinstance(response, dict):
+        response_type = response.get("type")
+        if response_type in [
+            "product_suggestion",
+            "knowledge_blog",  # Added to handle knowledge blog responses
+            "category_not_found",
+            "budget_constraint",
+            "clarification",
+            "error",
+            "greeting",  # Added to handle greeting responses
+            "category_list",  # Added to handle category list responses
+            "product_detail",  # Added to handle product detail responses
+            "competitor_redirect",  # Added to handle competitor redirect responses
+            "competitor_budget_redirect",  # Added to handle competitor budget redirect responses
+            "text",  # Added to handle text responses (like warranty info)
+        ]:
+            print(f"[{timestamp}] ✅ Returning {response_type}")
+            result = {"response": response, "type": response_type}
+            return result
     elif isinstance(response, list):
-        print(f"[{timestamp}] Returning category list")
+        print(f"[{timestamp}] ✅ Returning category list")
         result = {"response": response, "type": "category_list"}
-        print(f"[{timestamp}] Returning to frontend: {result}")
         return result
     else:
-        print(f"[{timestamp}] Returning text response")
+        print(f"[{timestamp}] ✅ Returning text response")
         result = {"response": response, "type": "text"}
-        print(f"[{timestamp}] Returning to frontend: {result}")
         return result
 
 
@@ -215,6 +241,33 @@ async def debug_session(session_id: str):
         }
     else:
         return {"error": "Session not found"}
+
+
+@app.get("/debug/toggle")
+async def toggle_debug_mode():
+    """Toggle debug mode on/off"""
+    global DEBUG_MODE
+    DEBUG_MODE = not DEBUG_MODE
+    return {
+        "debug_mode": DEBUG_MODE,
+        "message": f"Debug mode {'enabled' if DEBUG_MODE else 'disabled'}",
+    }
+
+
+@app.get("/debug/status")
+async def debug_status():
+    """Get current debug status and system info"""
+    return {
+        "debug_mode": DEBUG_MODE,
+        "timestamp": datetime.datetime.now().isoformat(),
+        "environment": {
+            "python_version": os.sys.version,
+            "openai_key_set": bool(OPENAI_API_KEY),
+            "data_dir": DATA_DIR,
+            "retriever_initialized": retriever is not None,
+            "langgraph_agent_initialized": langgraph_agent is not None,
+        },
+    }
 
 
 @app.get("/analytics/intent-classification")

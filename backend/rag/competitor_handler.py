@@ -41,6 +41,35 @@ class CompetitorHandler:
             "zomato": ["zomato", "zomato furniture"],
         }
 
+        # Paint-related terms that should redirect to Asian Paints
+        self.paint_terms = [
+            "paint",
+            "paints",
+            "wall paint",
+            "ceiling paint",
+            "exterior paint",
+            "interior paint",
+            "paint color",
+            "paint colors",
+            "paint shade",
+            "paint brush",
+            "paint roller",
+            "paint bucket",
+            "paint can",
+            "paint thinner",
+            "paint primer",
+            "paint finish",
+            "paint texture",
+            "house paint",
+            "room paint",
+            "bedroom paint",
+            "living room paint",
+            "kitchen paint",
+            "bathroom paint",
+            "paint for walls",
+            "paint for ceiling",
+        ]
+
         # Create a flat list of all competitor terms for easy matching
         self.all_competitor_terms = []
         for brand_terms in self.competitor_brands.values():
@@ -95,6 +124,40 @@ class CompetitorHandler:
                     return True, brand_name, term
 
         return False, None, None
+
+    def detect_paint_query(self, user_message: str) -> Tuple[bool, Optional[str]]:
+        """
+        Detect if the query is related to paint products.
+
+        Returns:
+            Tuple of (is_paint_query, detected_paint_term)
+        """
+        user_lower = user_message.lower().strip()
+
+        for paint_term in self.paint_terms:
+            if paint_term in user_lower:
+                return True, paint_term
+
+        return False, None
+
+    def generate_paint_redirect_response(self, paint_term: str) -> Dict:
+        """
+        Generate response for paint-related queries directing to Asian Paints.
+        """
+        return {
+            "type": "paint_redirect",
+            "message": f"I understand you're looking for {paint_term}. While Beautiful Homes offers a comprehensive range of home decor products including furniture, lighting, rugs, bath accessories, curtains, kitchenware, and more, we don't sell paint products. Paint products are available directly from Asian Paints. Would you like to explore our beautiful home decor collection instead? We have stunning furniture, lighting, rugs, bath accessories, curtains, and other home furnishings that can transform your space.",
+            "redirect_to": "asian_paints",
+            "suggested_alternatives": [
+                "furniture",
+                "lighting",
+                "rugs",
+                "bath accessories",
+                "curtains",
+                "kitchenware",
+                "home furnishings",
+            ],
+        }
 
     def generate_competitor_response(
         self, competitor_brand: str, user_message: str
@@ -201,11 +264,17 @@ class CompetitorHandler:
 
     def handle_competitor_query(self, user_message: str) -> Optional[Dict]:
         """
-        Main method to handle competitor queries.
+        Main method to handle competitor queries and paint-related queries.
 
         Returns:
-            Response dictionary if competitor detected, None otherwise
+            Response dictionary if competitor or paint detected, None otherwise
         """
+        # First check for paint-related queries
+        is_paint_query, paint_term = self.detect_paint_query(user_message)
+        if is_paint_query:
+            return self.generate_paint_redirect_response(paint_term)
+
+        # Then check for competitor brand queries
         is_competitor, competitor_brand, detected_term = self.detect_competitor_query(
             user_message
         )

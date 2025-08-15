@@ -11,6 +11,12 @@ import time
 import numpy as np
 from .base import BaseIntentClassifier, IntentType, ClassificationResult
 
+# Import company context
+try:
+    from ...config import COMPANY_CONTEXT
+except ImportError:
+    COMPANY_CONTEXT = "Beautiful Homes is a home decor platform, not a paint store."
+
 
 class HuggingFaceIntentClassifier(BaseIntentClassifier):
     """HuggingFace-based intent classifier using fine-tuned DeBERTa"""
@@ -36,19 +42,11 @@ class HuggingFaceIntentClassifier(BaseIntentClassifier):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.tokenizer = None
         self.model = None
-        # Updated intent mapping to match the trained model
-        self.intent_mapping = {
-            0: "BUDGET_QUERY",
-            1: "CATEGORY_LIST",
-            2: "CLARIFY",
-            3: "GREETING",
-            4: "HELP",
-            5: "INVALID",
-            6: "PRODUCT_DETAIL",
-            7: "PRODUCT_SEARCH",
-            8: "WARRANTY_QUERY",
-        }
-        self.reverse_mapping = {v: k for k, v in self.intent_mapping.items()}
+
+        # Initialize intent mapping as None - will be loaded dynamically from trained model
+        self.intent_mapping = None
+        self.reverse_mapping = None
+
         self.performance_stats = {
             "total_queries": 0,
             "total_time": 0.0,
@@ -59,10 +57,61 @@ class HuggingFaceIntentClassifier(BaseIntentClassifier):
         # Call parent constructor
         super().__init__("huggingface", {"model_path": self.model_path})
 
+    def _load_intent_mapping(self) -> bool:
+        """Load intent mapping from the trained model directory"""
+        try:
+            import json
+            import os
+
+            # Try to load intent mapping from the trained model directory
+            intent_mapping_path = os.path.join(self.model_path, "intent_mapping.json")
+
+            if os.path.exists(intent_mapping_path):
+                with open(intent_mapping_path, "r") as f:
+                    mapping_data = json.load(f)
+
+                # Convert from {"INTENT": index} to {index: "INTENT"} format
+                self.intent_mapping = {v: k for k, v in mapping_data.items()}
+                self.reverse_mapping = (
+                    mapping_data  # Keep original format for reverse lookup
+                )
+
+                print(
+                    f"✅ Loaded intent mapping from trained model: {self.intent_mapping}"
+                )
+                return True
+            else:
+                print(f"⚠️ Intent mapping file not found at: {intent_mapping_path}")
+                return False
+
+        except Exception as e:
+            print(f"❌ Failed to load intent mapping: {e}")
+            return False
+
     def _initialize(self) -> bool:
         """Initialize the tokenizer and model"""
         try:
             print(f"🔧 Loading trained model from: {self.model_path}")
+
+            # First, try to load the intent mapping
+            if not self._load_intent_mapping():
+                print("⚠️ Could not load intent mapping, using fallback mapping")
+                # Fallback to hardcoded mapping if loading fails
+                self.intent_mapping = {
+                    0: "BLOG_QUERY",
+                    1: "BUDGET_QUERY",
+                    2: "CATEGORY_LIST",
+                    3: "CLARIFY",
+                    4: "GREETING",
+                    5: "HELP",
+                    6: "INVALID",
+                    7: "PRODUCT_DETAIL",
+                    8: "PRODUCT_SEARCH",
+                    9: "WARRANTY_QUERY",
+                }
+                self.reverse_mapping = {v: k for k, v in self.intent_mapping.items()}
+
+            # Load tokenizer and model
             self.tokenizer = DebertaV2Tokenizer.from_pretrained(self.model_path)
             self.model = DebertaV2ForSequenceClassification.from_pretrained(
                 self.model_path
@@ -70,6 +119,9 @@ class HuggingFaceIntentClassifier(BaseIntentClassifier):
             self.model.to(self.device)
             self.model.eval()
             print(f"✅ HuggingFace model loaded successfully on {self.device}")
+            print(
+                f"✅ Model has {len(self.intent_mapping)} intent classes: {list(self.intent_mapping.values())}"
+            )
             self._is_initialized = True
             return True
         except Exception as e:
@@ -82,11 +134,33 @@ class HuggingFaceIntentClassifier(BaseIntentClassifier):
                 )
                 self.model = DebertaV2ForSequenceClassification.from_pretrained(
                     "microsoft/deberta-v3-small",
-                    num_labels=9,  # Now 9 labels including CLARIFY
+                    num_labels=10,  # Updated for 10 labels to match trained model
                 )
                 self.model.to(self.device)
                 self.model.eval()
+
+                # Use fallback mapping for base model
+                if not self.intent_mapping:
+                    self.intent_mapping = {
+                        0: "BLOG_QUERY",
+                        1: "BUDGET_QUERY",
+                        2: "CATEGORY_LIST",
+                        3: "CLARIFY",
+                        4: "GREETING",
+                        5: "HELP",
+                        6: "INVALID",
+                        7: "PRODUCT_DETAIL",
+                        8: "PRODUCT_SEARCH",
+                        9: "WARRANTY_QUERY",
+                    }
+                    self.reverse_mapping = {
+                        v: k for k, v in self.intent_mapping.items()
+                    }
+
                 print(f"✅ Base model loaded successfully on {self.device}")
+                print(
+                    f"⚠️ Using fallback intent mapping: {list(self.intent_mapping.values())}"
+                )
                 self._is_initialized = True
                 return True
             except Exception as e2:

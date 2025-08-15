@@ -7,9 +7,8 @@ import TypingIndicator from "./components/TypingIndicator";
 import DarkModeToggle from "./components/DarkModeToggle";
 import { useDarkMode } from "./hooks/useDarkMode";
 import logoImage from "./assets/images/logos/BH-AP-logo.png";
-import logoImageMain from './assets/images/logos/bh-logo-main.png';
+import logoImageMain from "./assets/images/logos/bh-logo-main.png";
 import logoImageAP from "./assets/images/logos/asian-paint-ap-logo.png";
-
 
 interface Product {
   name: string;
@@ -61,14 +60,14 @@ interface TextResponseData {
 interface Message {
   id: string;
   content:
-  | string
-  | ProductResponseData
-  | ProductDetailData
-  | CategoryNotFoundData
-  | BudgetConstraintData
-  | CategoryListData
-  | TextResponseData
-  | string[];
+    | string
+    | ProductResponseData
+    | ProductDetailData
+    | CategoryNotFoundData
+    | BudgetConstraintData
+    | CategoryListData
+    | TextResponseData
+    | string[];
   sender: "user" | "ai";
   timestamp: Date;
   userQuery?: string;
@@ -80,7 +79,7 @@ function App() {
     {
       id: "1",
       content:
-        "Hello! I'm your intelligent home decor assistant. I can help you discover beautiful fabrics, rugs, sofas, curtains, and furniture pieces. What would you like to explore today?",
+        "Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?",
       sender: "ai",
       timestamp: new Date(),
     },
@@ -129,7 +128,6 @@ function App() {
       }
 
       const data = await response.json();
-      console.log("Backend response:", data); // Debug log
 
       // Handle the new response format from backend
       let parsedContent:
@@ -141,53 +139,45 @@ function App() {
         | TextResponseData
         | string[];
 
-      console.log("Response type:", data.type);
-      console.log("Response data:", data.response);
-
       if (
         data.type === "product_suggestion" &&
         typeof data.response === "object"
       ) {
-        console.log("Processing product_suggestion");
         parsedContent = data.response as ProductResponseData;
       } else if (
         data.type === "category_not_found" &&
         typeof data.response === "object"
       ) {
-        console.log("Processing category_not_found");
         parsedContent = data.response as CategoryNotFoundData;
       } else if (
         data.type === "budget_constraint" &&
         typeof data.response === "object"
       ) {
-        console.log("Processing budget_constraint");
         parsedContent = data.response as BudgetConstraintData;
       } else if (
         data.type === "category_list" &&
         typeof data.response === "object" &&
         data.response.categories
       ) {
-        console.log("Processing category_list");
         parsedContent = data.response.categories as string[];
+      } else if (data.type === "category_list" && data.categories) {
+        parsedContent = data.categories as string[];
       } else if (
         data.type === "clarification" &&
         typeof data.response === "object" &&
         data.response.message
       ) {
-        console.log("Processing clarification");
         parsedContent = data.response.message;
       } else if (
         data.type === "greeting" &&
         typeof data.response === "object"
       ) {
-        console.log("Processing greeting");
         parsedContent = data.response.message;
       } else if (
         data.type === "text" &&
         typeof data.response === "object" &&
         data.response.message
       ) {
-        console.log("Processing text response");
         parsedContent = data.response as any; // Pass the entire object for text responses
       } else if (data.type === "error") {
         // Handle error type from backend
@@ -199,11 +189,8 @@ function App() {
           parsedContent = "An unknown error occurred.";
         }
       } else {
-        console.log("Processing as string response");
         parsedContent = data.response as string;
       }
-
-      console.log("Final parsed content:", parsedContent);
 
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -213,7 +200,7 @@ function App() {
         userQuery:
           (data.type === "product_suggestion" ||
             data.type === "budget_constraint") &&
-            typeof userMessage.content === "string"
+          typeof userMessage.content === "string"
             ? userMessage.content
             : undefined,
       };
@@ -244,6 +231,25 @@ function App() {
   // Handle category click
   const handleCategoryClick = (category: string) => {
     setInputValue(category);
+  };
+
+  // Handle action click from knowledge blog responses
+  const handleActionClick = (action: string) => {
+    console.log("Action clicked:", action);
+    // You can implement specific actions here, like:
+    // - Opening a new chat with the action as context
+    // - Navigating to a specific page
+    // - Triggering a specific workflow
+    setInputValue(action);
+  };
+
+  // Handle follow-up question click from knowledge blog responses
+  const handleFollowUpClick = (question: string) => {
+    console.log("Follow-up question clicked:", question);
+    // Set the follow-up question as the new input
+    setInputValue(question);
+    // Optionally, you can auto-send the question
+    // handleSendMessage();
   };
 
   // Test function to simulate product response
@@ -373,14 +379,13 @@ function App() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col relative overflow-hidden ${isDark ? 'dark' : ''}`}>
+    <div
+      className={`min-h-screen flex flex-col relative overflow-hidden ${
+        isDark ? "dark" : ""
+      }`}
+    >
       {/* Background Elements */}
       <div className="absolute  pointer-events-none" />
-
-
-
-
-
 
       {/* Header */}
       <motion.header
@@ -398,7 +403,6 @@ function App() {
               height="40"
               className="h-10 w-auto"
             />
-
           </div>
           <div className="flex items-center space-x-2 sm:space-x-4">
             <DarkModeToggle isDark={isDark} onToggle={toggleTheme} />
@@ -421,9 +425,7 @@ function App() {
 
       {/* Chat Container */}
       <div className="container mx-auto px-4 sm:px-4 pt-4 pb-0">
-        <div
-          className="bg-white dark:bg-gray-900 h-[500px] sm:h-[600px] flex flex-col relative overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg"
-        >
+        <div className="bg-white dark:bg-gray-900 h-[500px] sm:h-[600px] flex flex-col relative overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg">
           {/* Chat container background */}
           <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-white/10 to-white/5 dark:from-gray-800/20 dark:via-gray-800/10 dark:to-gray-800/5 pointer-events-none" />
 
@@ -447,7 +449,8 @@ function App() {
                   Welcome to Beautiful Homes AI
                 </h3>
                 <p className="text-xs sm:text-sm text-left text-gray-600 dark:text-gray-300 fade-up fade-up-delay-3 font-biorhyme">
-                  Ask me about home decor, furniture, materials, or get product recommendations!
+                  Let's chat about your dream space! I'm here to share ideas,
+                  tips, and inspiration for your home.
                 </p>
               </div>
             </motion.div>
@@ -458,6 +461,8 @@ function App() {
                   key={message.id}
                   message={message}
                   onCategoryClick={handleCategoryClick}
+                  onActionClick={handleActionClick}
+                  onFollowUpClick={handleFollowUpClick}
                 />
               ))}
             </AnimatePresence>
@@ -503,8 +508,8 @@ function App() {
                   ? "rgba(55, 65, 81, 0.4)"
                   : "rgba(255, 255, 255, 0.4)"
                 : isDark
-                  ? "rgba(55, 65, 81, 0.2)"
-                  : "rgba(255, 255, 255, 0.2)",
+                ? "rgba(55, 65, 81, 0.2)"
+                : "rgba(255, 255, 255, 0.2)",
             }}
             transition={{ duration: 0.3 }}
           >
@@ -516,12 +521,11 @@ function App() {
                   onKeyPress={handleKeyPress}
                   onFocus={() => setIsInputFocused(true)}
                   onBlur={() => setIsInputFocused(false)}
-                  placeholder="✨ Tell me about your dream room... What's your style, budget, and vibe?"
+                  placeholder="✨ What's your dream space like? Tell me about your style, budget, or any specific ideas you have in mind!"
                   isLoading={isLoading}
                   disabled={isLoading}
                 />
               </div>
-
             </div>
 
             <div className="flex sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 justify-between items-center">
@@ -529,18 +533,16 @@ function App() {
                 Press Enter to send, Shift+Enter for new line
               </div>
               <div className="flex items-center justify-end space-x-2">
-
-
-
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={handleSendMessage}
                   disabled={!inputValue.trim() || isLoading}
-                  className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-300 shadow-lg ${inputValue.trim() && !isLoading
+                  className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-300 shadow-lg ${
+                    inputValue.trim() && !isLoading
                       ? "bg-gradient-to-br from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white shadow-xl hover:shadow-2xl"
                       : "bg-gray-200/80 dark:bg-gray-600/80 text-gray-400 dark:text-gray-500 cursor-not-allowed backdrop-blur-sm"
-                    }`}
+                  }`}
                 >
                   {isLoading ? (
                     <motion.div

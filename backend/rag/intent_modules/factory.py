@@ -12,6 +12,8 @@ from .huggingface_classifier import HuggingFaceIntentClassifier
 from .rule_based_classifier import RuleBasedIntentClassifier
 from .improved_hybrid_classifier import ImprovedHybridIntentClassifier
 
+# Enhanced and Fast classifiers removed - using enhanced rule-based classifier instead
+
 logger = logging.getLogger(__name__)
 
 
@@ -22,8 +24,9 @@ class IntentClassifierFactory:
     _implementations = {
         "openai": OpenAIIntentClassifier,
         "huggingface": HuggingFaceIntentClassifier,
-        "rule_based": RuleBasedIntentClassifier,
+        "rule_based": RuleBasedIntentClassifier,  # Enhanced rule-based classifier (primary)
         "improved_hybrid": ImprovedHybridIntentClassifier,
+        # Enhanced and Fast classifiers removed - using enhanced rule-based classifier instead
     }
 
     @classmethod
@@ -95,9 +98,9 @@ class HybridIntentClassifier(BaseIntentClassifier):
         """
         # Set attributes before calling parent constructor
         self.implementations = (
-            config.get("implementations", ["openai", "huggingface", "rule_based"])
+            config.get("implementations", ["huggingface", "rule_based", "openai"])
             if config
-            else ["openai", "huggingface", "rule_based"]
+            else ["huggingface", "rule_based", "openai"]
         )
         self.min_confidence_threshold = (
             config.get("min_confidence_threshold", 0.7) if config else 0.7

@@ -35,12 +35,17 @@ try:
     from config import (
         COMPANY_NAME,
         COMPANY_BRAND,
+        COMPANY_CONTEXT,
         DEFAULT_WARRANTY_PERIOD,
     )
 except ImportError:
     # Fallback to environment variables if config import fails
     COMPANY_NAME = os.getenv("COMPANY_NAME", "Asian Paints Beautiful Homes")
     COMPANY_BRAND = os.getenv("COMPANY_BRAND", "Asian Paints Beautiful Homes")
+    COMPANY_CONTEXT = os.getenv(
+        "COMPANY_CONTEXT",
+        "Beautiful Homes is a furniture and lighting shop, not a paint store.",
+    )
     DEFAULT_WARRANTY_PERIOD = os.getenv("DEFAULT_WARRANTY_PERIOD", "1-year")
     # Dynamic product type mappings are now loaded from the retriever
 # No hardcoded mappings needed - they are generated from the dataset
@@ -444,13 +449,21 @@ def advanced_product_detail_handler(slots, retriever, llm, user_query, history=N
     )
 
 
-# --- Intent Classification System ---
+# --- Phase 4: Enhanced Intent Classification System ---
 
 # Global intent classifier instance - using hybrid approach with trained model + rule-based fallback
 import os
 
+# Domain classification removed - not needed during chat
+
 # Import config for centralized API key management
 from config import get_openai_key
+
+# Phase 4: Features are always enabled - no configuration needed
+ENABLE_PHASE4_FEATURES = True
+ENABLE_DOMAIN_CLASSIFICATION = False  # Not used anymore
+ENABLE_HYBRID_RESPONSES = True
+ENABLE_SMART_ROUTING = True
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 trained_model_path = os.path.join(current_dir, "..", "trained_deberta_model")
@@ -494,17 +507,7 @@ def switch_to_huggingface():
         {
             "model_path": trained_model_path,
             "device": "cpu",
-            "intent_mapping": {
-                "BUDGET_QUERY": 0,
-                "CATEGORY_LIST": 1,
-                "CLARIFY": 2,
-                "GREETING": 3,
-                "HELP": 4,
-                "INVALID": 5,
-                "PRODUCT_DETAIL": 6,
-                "PRODUCT_SEARCH": 7,
-                "WARRANTY_QUERY": 8,
-            },
+            # Intent mapping will be loaded dynamically from trained model
         },
     )
     print("✅ Switched to HuggingFace implementation")
@@ -646,10 +649,32 @@ class ProductDetailResponse(BaseModel):
     message: str
 
 
+# Phase 4: Enhanced Response Schemas
+class HybridResponse(BaseModel):
+    """Schema for hybrid knowledge + product responses"""
+
+    type: str = Field(default="hybrid")
+    knowledge_content: str
+    products: List[Dict[str, str]]
+    summary: str
+    message: str = ""
+
+
+class ProductEnhancementResponse(BaseModel):
+    """Schema for product-enhanced responses"""
+
+    type: str = Field(default="product_enhancement")
+    base_response: str
+    enhanced_products: List[Dict[str, str]]
+    enhancement_reason: str
+    message: str = ""
+
+
 # --- State Management ---
 
 
 class AgentState(TypedDict, total=False):
+    # Core fields (existing)
     user_message: str
     retriever: Any
     llm: Any
@@ -669,6 +694,17 @@ class AgentState(TypedDict, total=False):
     conversation_summary: Optional[str]
     session_id: Optional[str]
     product_type_mappings: Optional[Dict[str, str]]
+    paint_redirect: Optional[bool]
+
+    # Phase 4: Enhanced Blog + Product Integration Fields (optional)
+    blog_context: Optional[Dict[str, Any]]  # Blog content context and metadata
+    response_type: Optional[
+        str
+    ]  # "knowledge_only", "product_only", "hybrid", "fallback"
+    search_metadata: Optional[Dict[str, Any]]  # Search performance and content sources
+    content_sources: Optional[List[str]]  # Sources used for response generation
+    knowledge_relevance_score: Optional[float]  # How relevant the knowledge content is
+    product_enhancement_score: Optional[float]  # How well products enhance the response
 
 
 # --- Slot Templates ---
@@ -863,7 +899,9 @@ def prompt_for_slot(state: AgentState, slot: str) -> AgentState:
         "brand": f"Do you have a preferred brand? (e.g., {brand_suggestions})",
         "color": "What color scheme are you looking for? (e.g., white, blue, neutral, colorful)",
         "material": "Any specific material preference? (e.g., wood, metal, plastic, fabric)",
-        "style": "What style are you going for? (e.g., modern, traditional, minimalist, rustic)",
+        "style": "What style are you going for? (e.g., modern, traditional, contemporary, rustic, minimalist)",
+        "size": "What size are you looking for? (e.g., small, medium, large, custom)",
+        "quantity": "How many items do you need?",
     }
 
     clarification_msg = slot_prompts.get(
@@ -949,14 +987,26 @@ def classify_node(state: AgentState) -> AgentState:
     competitor_response = competitor_handler.handle_competitor_query(user_message)
 
     if competitor_response:
-        # Set competitor redirect intent
-        state["intent"] = IntentType.COMPETITOR_REDIRECT
-        state["intent_confidence"] = 0.95
-        state["intent_scores"] = {IntentType.COMPETITOR_REDIRECT.value: 0.95}
-        state["competitor_response"] = competitor_response
-        print(
-            f"[{timestamp}] Detected competitor request, setting COMPETITOR_REDIRECT intent: {user_lower}"
-        )
+        # Handle different types of redirects
+        if competitor_response.get("type") == "paint_redirect":
+            # Set paint redirect intent
+            state["intent"] = IntentType.COMPETITOR_REDIRECT  # Reuse this intent type
+            state["intent_confidence"] = 0.95
+            state["intent_scores"] = {IntentType.COMPETITOR_REDIRECT.value: 0.95}
+            state["competitor_response"] = competitor_response
+            state["paint_redirect"] = True
+            print(
+                f"[{timestamp}] Detected paint request, setting paint redirect: {user_lower}"
+            )
+        else:
+            # Set competitor redirect intent
+            state["intent"] = IntentType.COMPETITOR_REDIRECT
+            state["intent_confidence"] = 0.95
+            state["intent_scores"] = {IntentType.COMPETITOR_REDIRECT.value: 0.95}
+            state["competitor_response"] = competitor_response
+            print(
+                f"[{timestamp}] Detected competitor request, setting COMPETITOR_REDIRECT intent: {user_lower}"
+            )
         # Return early to prevent normal intent classification from overriding
         return state
     else:
@@ -1154,7 +1204,24 @@ def classify_node(state: AgentState) -> AgentState:
             f"[{timestamp}] 🎯 STARTING INTENT CLASSIFICATION for: '{user_message[:50]}{'...' if len(user_message) > 50 else ''}'"
         )
 
-        classification_result = intent_classifier.classify_intent(user_message)
+        # Get conversation context for intent classification
+        conversation_context = None
+        if state.get("conversation_context_manager"):
+            try:
+                conversation_context = state[
+                    "conversation_context_manager"
+                ].get_context_for_query(
+                    state.get("session_id", "default"), user_message
+                )
+                print(
+                    f"[{timestamp}] 🔍 Using conversation context: {conversation_context.get('conversation_type', 'unknown')}"
+                )
+            except Exception as e:
+                print(f"[{timestamp}] ⚠️ Could not get conversation context: {e}")
+
+        classification_result = intent_classifier.classify_intent(
+            user_message, conversation_context
+        )
         if classification_result is None:
             print(f"[{timestamp}] ❌ Intent classifier returned None, using fallback")
             # Fallback to CLARIFY intent
@@ -1232,7 +1299,14 @@ def classify_node(state: AgentState) -> AgentState:
         except:
             pass  # Don't let analytics recording break the main flow
 
-    # Trust the intent classifier completely - no overrides
+    # Note: Semantic analysis is now handled in the rule-based classifier
+    # The LangGraph agent focuses on routing and execution, not intent classification logic
+
+    # Note: Conversational components are now initialized globally in run_agent
+    # and passed through the state to all nodes
+
+    # Intent classification is handled by the rule-based classifier with semantic analysis
+    # The LangGraph agent focuses on routing and execution based on the classified intent
     print(
         f"[{timestamp}] ✅ FINAL INTENT DECISION: {intent.value} (confidence: {confidence:.3f}, method: {method})"
     )
@@ -1241,6 +1315,11 @@ def classify_node(state: AgentState) -> AgentState:
     state["intent"] = intent
     state["intent_confidence"] = confidence
     state["intent_scores"] = scores
+
+    # Phase 4: Response type determination
+    response_type = determine_response_type(intent)
+    state["response_type"] = response_type
+    print(f"[{timestamp}] 🎯 Phase 4: Response type determined as '{response_type}'")
 
     # Log the final intent decision
     print(f"[{timestamp}] FINAL INTENT DECISION: {intent.value}")
@@ -1346,7 +1425,7 @@ def classify_node(state: AgentState) -> AgentState:
 
             # Fast product type extraction for common patterns
             if "product_type" not in state.get("slots", {}):
-                # Look for common product type patterns
+                # Look for common product types
                 product_patterns = [
                     r"(furniture|furnishings?|sofa|chair|table|bed|desk|wardrobe|cabinet)",
                     r"(curtain|drape|blind|shade)",
@@ -1367,96 +1446,126 @@ def classify_node(state: AgentState) -> AgentState:
                         )
                         break
 
-                # Smart post-processing to extract room information from product types
-                # Only extract room_type if product_type actually contains room information
-                if "product_type" in state.get("slots", {}):
-                    product_type = state["slots"]["product_type"].lower()
+            # Extract style information
+            if "style" not in state.get("slots", {}):
+                style_patterns = [
+                    r"(modern|contemporary|traditional|classic|minimalist|rustic|bohemian|industrial|scandinavian|vintage|art deco|mid-century)",
+                ]
+                for pattern in style_patterns:
+                    match = re.search(pattern, user_message.lower())
+                    if match:
+                        style = match.group(1)
+                        state.setdefault("slots", {})["style"] = style
+                        print(f"[{timestamp}] Style extraction: style = {style}")
+                        break
 
-                    # Check if product_type already contains room/space information
-                    room_keywords = [
-                        # Indoor rooms
-                        "bathroom",
-                        "bedroom",
-                        "living",
-                        "dining",
-                        "kitchen",
-                        "office",
-                        "study",
-                        "garage",
-                        "basement",
-                        "attic",
-                        "hall",
-                        "corridor",
-                        "passage",
-                        "entryway",
-                        "foyer",
-                        "pantry",
-                        "laundry",
-                        "mudroom",
-                        "closet",
-                        "wardrobe",
-                        "nursery",
-                        "kids",
-                        "children",
-                        "guest",
-                        "master",
-                        # Outdoor spaces
-                        "balcony",
-                        "terrace",
-                        "patio",
-                        "deck",
-                        "porch",
-                        "garden",
-                        "yard",
-                        "backyard",
-                        "frontyard",
-                        "outdoor",
-                        "veranda",
-                        "lanai",
-                        "sunroom",
-                        "conservatory",
-                        # Commercial spaces
-                        "lobby",
-                        "reception",
-                        "conference",
-                        "meeting",
-                        "waiting",
-                        "break",
-                        "cafeteria",
-                        "canteen",
-                        # Common variations
-                        "room",
-                        "area",
-                        "space",
-                        "zone",
-                        "section",
-                    ]
+            # Extract budget information
+            if "budget" not in state.get("slots", {}):
+                budget_patterns = [
+                    r"(\d+)\s*(lakh|lac|lakhs|lacs)",
+                    r"(\d+)\s*(thousand|k)",
+                    r"(\d+)\s*(crore|crores)",
+                    r"budget\s*of\s*(\d+)",
+                    r"(\d+)\s*rs?",
+                ]
+                for pattern in budget_patterns:
+                    match = re.search(pattern, user_message.lower())
+                    if match:
+                        budget_value = match.group(1)
+                        budget_unit = match.group(2) if len(match.groups()) > 1 else ""
+                        budget = f"{budget_value} {budget_unit}".strip()
+                        state.setdefault("slots", {})["budget"] = budget
+                        print(f"[{timestamp}] Budget extraction: budget = {budget}")
+                        break
 
-                    # Only extract room_type if:
-                    # 1. room_type is not already present
-                    # 2. product_type actually contains a room keyword
-                    # 3. The room keyword is not just a generic term like "accessories"
-                    if "room_type" not in state.get("slots", {}):
-                        extracted_room = None
-                        for room_keyword in room_keywords:
-                            if room_keyword in product_type:
-                                extracted_room = room_keyword
-                                break
+            # Smart post-processing to extract room information from product types
+            # Only extract room_type if product_type actually contains room information
+            if "product_type" in state.get("slots", {}):
+                product_type = state["slots"]["product_type"].lower()
 
-                        if extracted_room:
-                            state["slots"]["room_type"] = extracted_room
-                            print(
-                                f"[{timestamp}] Auto-extracted room_type: {extracted_room} from product_type"
-                            )
-                        else:
-                            print(
-                                f"[{timestamp}] No room information found in product_type: '{product_type}'"
-                            )
+                # Check if product_type already contains room/space information
+                room_keywords = [
+                    # Indoor rooms
+                    "bathroom",
+                    "bedroom",
+                    "living",
+                    "dining",
+                    "kitchen",
+                    "office",
+                    "study",
+                    "garage",
+                    "basement",
+                    "attic",
+                    "hall",
+                    "corridor",
+                    "passage",
+                    "entryway",
+                    "foyer",
+                    "pantry",
+                    "laundry",
+                    "mudroom",
+                    "closet",
+                    "wardrobe",
+                    "nursery",
+                    "kids",
+                    "children",
+                    "guest",
+                    "master",
+                    # Outdoor spaces
+                    "balcony",
+                    "terrace",
+                    "patio",
+                    "deck",
+                    "porch",
+                    "garden",
+                    "yard",
+                    "backyard",
+                    "frontyard",
+                    "outdoor",
+                    "veranda",
+                    "lanai",
+                    "sunroom",
+                    "conservatory",
+                    # Commercial spaces
+                    "lobby",
+                    "reception",
+                    "conference",
+                    "meeting",
+                    "waiting",
+                    "break",
+                    "cafeteria",
+                    "canteen",
+                    # Common variations
+                    "room",
+                    "area",
+                    "space",
+                    "zone",
+                    "section",
+                ]
 
-                # Debug: Print current slots after extraction
-                print(
-                    f"[{timestamp}] Current slots after NER: {state.get('slots', {})}"
-                )
+                # Only extract room_type if:
+                # 1. room_type is not already present
+                # 2. product_type actually contains a room keyword
+                # 3. The room keyword is not just a generic term like "accessories"
+                if "room_type" not in state.get("slots", {}):
+                    extracted_room = None
+                    for room_keyword in room_keywords:
+                        if room_keyword in product_type:
+                            extracted_room = room_keyword
+                            break
+
+                    if extracted_room:
+                        state["slots"]["room_type"] = extracted_room
+                        print(
+                            f"[{timestamp}] Auto-extracted room_type: {extracted_room} from product_type"
+                        )
+                    else:
+                        print(
+                            f"[{timestamp}] No room information found in product_type: '{product_type}'"
+                        )
+
+            # Debug: Print current slots after extraction
+            print(f"[{timestamp}] Current slots after NER: {state.get('slots', {})}")
         except Exception as e:
             print(f"[{timestamp}] NER extraction failed: {e}")
 
@@ -1474,98 +1583,57 @@ def classify_node(state: AgentState) -> AgentState:
 
 
 def retrieve_node(state: AgentState) -> AgentState:
-    """Retrieve relevant chunks from the vector store."""
+    """Smart retrieve node with content type detection and quality ranking."""
     node_start_time = time.time()
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    print(f"[{timestamp}] Starting retrieve_node...")
+    print(f"[{timestamp}] Starting SMART retrieve_node...")
+    print(f"[{timestamp}] Retrieve node - State keys: {list(state.keys())}")
+    print(f"[{timestamp}] Retrieve node - Intent: {state.get('intent')}")
+    print(f"[{timestamp}] Retrieve node - Slots: {state.get('slots')}")
     retriever = state.get("retriever")
     user_message = state.get("user_message", "")
     slots = state.get("slots", {})
+    intent = state.get("intent", "")
 
-    # Build search queries for multiple product types
-    search_queries = []
-    if slots.get("product_type"):
-        product_types = [pt.strip() for pt in slots["product_type"].split(",")]
-        size = slots.get("size", "")
-
-        for product_type in product_types:
-            if size:
-                search_query = f"{size} {product_type}"
-            else:
-                search_query = f"{product_type}"
-            search_queries.append(search_query)
-            print(
-                f"[{timestamp}] Added search query: '{search_query}' (size: {size}, product_type: {product_type})"
-            )
-    else:
-        search_queries = [user_message]
-
-    # Get more documents for the final response
+    # Smart content routing based on intent and content type
     retrieve_start = time.time()
 
-    # Try multiple search strategies for better results
-    all_docs = []
+    print(f"[{timestamp}] 🧠 Smart routing - Intent: {intent}")
 
-    # Strategy 1: Primary search queries for each product type
-    for search_query in search_queries:
-        docs1 = (
-            retriever.retrieve(search_query, k=5) if retriever else []
-        )  # Increased to 5 per query for better coverage
-        all_docs.extend(docs1)
-        print(
-            f"[{timestamp}] Added {len(docs1)} docs from primary search: '{search_query}'"
-        )
+    # Determine search strategy based on intent
+    if intent == "BLOG_QUERY":
+        # User wants knowledge - search blogs
+        print(f"[{timestamp}] 📚 Searching for KNOWLEDGE content...")
+        all_docs = retriever.search_knowledge(user_message, k=8)
+        search_type = "KNOWLEDGE"
 
-    # Strategy 2: Search by product types with furniture category
-    if slots.get("product_type"):
-        product_types = [pt.strip() for pt in slots["product_type"].split(",")]
-        size = slots.get("size", "")
+    elif intent == "PRODUCT_SEARCH":
+        # User wants products - search products
+        print(f"[{timestamp}] 🛍️ Searching for PRODUCT content...")
+        category = slots.get("category") or slots.get("product_type")
+        all_docs = retriever.search_products(user_message, category=category, k=8)
+        search_type = "PRODUCTS"
 
-        for product_type in product_types:
-            # Try furniture-specific searches
-            if size:
-                furniture_search = f"furniture {size} {product_type}"
-            else:
-                furniture_search = f"furniture {product_type}"
+    elif intent == "PRODUCT_DETAIL":
+        # User wants specific product details - search products
+        print(f"[{timestamp}] 🔍 Searching for PRODUCT DETAILS...")
+        category = slots.get("category") or slots.get("product_type")
+        all_docs = retriever.search_products(user_message, category=category, k=6)
+        search_type = "PRODUCT_DETAILS"
 
-            docs2 = retriever.retrieve(furniture_search, k=5) if retriever else []
-            all_docs.extend(docs2)
-            print(
-                f"[{timestamp}] Added {len(docs2)} docs from furniture search: '{furniture_search}'"
-            )
+    else:
+        # Hybrid search - get both knowledge and products
+        print(f"[{timestamp}] 🔄 Performing HYBRID search...")
+        all_docs = retriever.search_hybrid(user_message, k=8)
+        search_type = "HYBRID"
 
-    # Strategy 3: Search by product types with room context
-    if slots.get("product_type") and slots.get("room_type"):
-        product_types = [pt.strip() for pt in slots["product_type"].split(",")]
-        room_type = slots["room_type"]
-        size = slots.get("size", "")
+    print(f"[{timestamp}] Found {len(all_docs)} documents using {search_type} search")
 
-        for product_type in product_types:
-            if size:
-                room_search = f"{room_type} {size} {product_type}"
-            else:
-                room_search = f"{room_type} {product_type}"
+    # Quality ranking and deduplication
+    print(f"[{timestamp}] 🏆 Ranking documents by quality...")
 
-            docs3 = retriever.retrieve(room_search, k=5) if retriever else []
-            all_docs.extend(docs3)
-            print(
-                f"[{timestamp}] Added {len(docs3)} docs from room search: '{room_search}'"
-            )
-
-    # Strategy 4: Direct product type searches (fallback)
-    if slots.get("product_type"):
-        product_types = [pt.strip() for pt in slots["product_type"].split(",")]
-
-        for product_type in product_types:
-            direct_search = f"{product_type}"
-            docs4 = retriever.retrieve(direct_search, k=5) if retriever else []
-            all_docs.extend(docs4)
-            print(
-                f"[{timestamp}] Added {len(docs4)} docs from direct search: '{direct_search}'"
-            )
-
-    # Remove duplicates based on content
+    # Remove duplicates first
     unique_docs = []
     seen_content = set()
     for doc in all_docs:
@@ -1574,15 +1642,59 @@ def retrieve_node(state: AgentState) -> AgentState:
             unique_docs.append(doc)
             seen_content.add(content_hash)
 
-    docs = unique_docs[
-        :10
-    ]  # Limit to 10 docs for response (increased to ensure we get 5 products)
+    print(f"[{timestamp}] After deduplication: {len(unique_docs)} unique documents")
+
+    # Apply quality ranking
+    if unique_docs:
+        ranked_docs = retriever.rank_by_quality(unique_docs, user_message)
+        print(
+            f"[{timestamp}] Quality ranking completed - top document score calculated"
+        )
+    else:
+        ranked_docs = []
+        print(f"[{timestamp}] ⚠️ No documents to rank")
+
+    # Filter out irrelevant products when we have specific context
+    if slots.get("product_type") and (slots.get("size") or slots.get("room_type")):
+        filtered_docs = []
+        requested_product_type = slots["product_type"].lower()
+
+        for doc in unique_docs:
+            doc_content = doc.page_content.lower()
+            # Check if the document actually contains the requested product type
+            if requested_product_type in doc_content:
+                # Additional check: avoid including related but different products
+                # e.g., if user asks for "beds", don't include "bedside table"
+                if requested_product_type == "bed":
+                    # Only include if it's actually a bed, not bedside table
+                    if "bedside" not in doc_content and "side table" not in doc_content:
+                        filtered_docs.append(doc)
+                elif requested_product_type == "sofa":
+                    # Only include if it's actually a sofa, not sofa cover
+                    if "cover" not in doc_content and "fabric" not in doc_content:
+                        filtered_docs.append(doc)
+                else:
+                    filtered_docs.append(doc)
+
+        unique_docs = filtered_docs
+        print(
+            f"[{timestamp}] Filtered to {len(unique_docs)} relevant docs after context filtering"
+        )
+
+    # Use ranked documents for final response
+    if "ranked_docs" in locals() and ranked_docs:
+        docs = ranked_docs[:10]  # Top 10 ranked documents
+        print(f"[{timestamp}] Using top {len(docs)} ranked documents")
+    else:
+        docs = unique_docs[:10]  # Fallback to top 10 unique documents
+        print(f"[{timestamp}] Using top {len(docs)} unique documents (ranking failed)")
+
     retrieve_end = time.time()
     retrieve_time = retrieve_end - retrieve_start
 
     state["retrieved_docs"] = docs
     print(
-        f"[{timestamp}] Retrieved {len(docs)} documents for response generation in {retrieve_time:.2f} seconds"
+        f"[{timestamp}] 🎯 Final result: {len(docs)} documents for response generation in {retrieve_time:.2f} seconds"
     )
 
     # Debug: Print some sample documents to see what's being retrieved
@@ -1831,7 +1943,85 @@ def reason_node(state: AgentState) -> AgentState:
             print(f"[{timestamp}] Error in advanced product detail handler: {e}")
             # Fall back to generic handling
 
-        # Handle WARRANTY_QUERY intent with dynamic warranty handler
+    # Handle PRODUCT_SEARCH intent with product suggestion handler
+    if intent == IntentType.PRODUCT_SEARCH:
+        print(
+            f"[{timestamp}] Using product suggestion handler for PRODUCT_SEARCH intent"
+        )
+        try:
+            product_type = slots.get("product_type", "")
+            room_type = slots.get("room_type", "")
+            brand = slots.get("brand", "")
+            style = slots.get("style", "")
+            budget = slots.get("budget", "")
+
+            # Build search context
+            search_context = []
+            if product_type:
+                search_context.append(f"Product: {product_type}")
+            if room_type:
+                search_context.append(f"Room: {room_type}")
+            if brand:
+                search_context.append(f"Brand: {brand}")
+            if style:
+                search_context.append(f"Style: {style}")
+            if budget:
+                search_context.append(f"Budget: {budget}")
+
+            search_context_str = (
+                ", ".join(search_context) if search_context else "general furniture"
+            )
+
+            # Generate product suggestion prompt
+            product_prompt = f"""You are a knowledgeable home decor expert and helpful assistant for {COMPANY_NAME}. 
+
+The customer is looking for: {search_context_str}
+
+IMPORTANT: Your primary role is to be a helpful home decor knowledge assistant. When suggesting products, always:
+1. FIRST provide helpful knowledge, tips, or guidance related to their query
+2. THEN suggest relevant products that would complement or enhance their home decor goals
+3. Focus on being educational and helpful, not just sales-oriented
+
+Based on the retrieved documents, please provide a comprehensive response that:
+1. Acknowledges what they're looking for
+2. Offers helpful home decor knowledge, tips, or best practices
+3. Suggests relevant products from our database that would work well for their needs
+4. Explains WHY these products would be good choices
+5. Maintains a friendly, knowledgeable, and helpful tone
+
+Remember: You're a home decor expert first, helping them make informed decisions. Products should feel like natural suggestions that enhance their knowledge, not just a sales pitch.
+
+IMPORTANT: Respond with a simple, friendly text message. Do NOT use JSON format. Just provide a natural, helpful response.
+
+Response:"""
+
+            # Generate response using LLM or fallback
+            if llm:
+                try:
+                    product_message = llm.predict(product_prompt)
+                except:
+                    # Fallback if LLM fails
+                    product_message = f"I found some great {product_type or 'furniture'} options for your {room_type or 'home'}! Let me show you what we have available."
+            else:
+                product_message = f"I found some great {product_type or 'furniture'} options for your {room_type or 'home'}! Let me show you what we have available."
+
+            # Set the response
+            state["llm_response"] = {
+                "type": "product_suggestion",
+                "message": product_message,
+                "search_context": search_context_str,
+            }
+
+            print(
+                f"[{timestamp}] Generated product suggestion response: {product_message[:100]}..."
+            )
+            return state
+
+        except Exception as e:
+            print(f"[{timestamp}] Error in product suggestion handler: {e}")
+            # Fall back to generic handling
+
+    # Handle WARRANTY_QUERY intent with dynamic warranty handler
     if intent == IntentType.WARRANTY_QUERY:
         print(f"[{timestamp}] Using dynamic warranty handler for WARRANTY_QUERY intent")
         try:
@@ -2085,7 +2275,28 @@ Response:"""
 
     print(f"[{timestamp}] Using summary template: {summary_template}")
 
+    # Check if we have any documents to work with
+    if not docs:
+        # No documents found - provide a helpful response
+        no_products_response = {
+            "type": "product_suggestion",
+            "summary": f"Sorry, I couldn't find any {requested_product_type} in our catalog.",
+            "products": [],
+            "message": f"I searched for {requested_product_type} but couldn't find any matching products in our current inventory. You might want to try:\n• A different product category\n• A broader search term\n• Contacting our customer service for assistance",
+        }
+        state["llm_response"] = no_products_response
+        return state
+
     simple_prompt = f"""
+{COMPANY_CONTEXT}
+
+IMPORTANT: The user specifically asked for {requested_product_type}. Only include products that are EXACTLY {requested_product_type}, not related or similar products.
+
+For example:
+- If user asks for "beds", ONLY include beds, NOT bedside tables
+- If user asks for "sofas", ONLY include sofas, NOT sofa covers or cushions
+- If user asks for "chairs", ONLY include chairs, NOT stools or benches
+
 Extract EXACTLY 5 products from the context and format as JSON. If fewer than 5 products are available in the context, extract all available products.
 
 {{
@@ -2137,6 +2348,8 @@ Extract EXACTLY 5 products from the context and format as JSON. If fewer than 5 
 
 IMPORTANT: 
 - Extract EXACTLY 5 products if available in the context. If fewer than 5 products are found, extract all available products.
+- ONLY include products that are EXACTLY {requested_product_type}
+- DO NOT include related products (e.g., bedside tables when user asks for beds)
 - Keep descriptions brief (max 80 chars).
 - Use the provided summary: "{summary_template}"
 - Use descriptive adjectives like "beautiful", "elegant", "stunning", "marvelous", "gorgeous", "sophisticated", "charming", "luxurious", "cozy", "modern", "classic", "trendy", "premium", "handcrafted", "artisanal".
@@ -2324,6 +2537,72 @@ Return ONLY the JSON."""
         }
     else:
         state["llm_response"] = parsed_response
+    # Sanitize the final response to ensure no system prompts or JSON leak to users
+    if isinstance(state["llm_response"], dict) and "message" in state["llm_response"]:
+        state["llm_response"]["message"] = sanitize_response_for_user(
+            state["llm_response"]["message"]
+        )
+    elif isinstance(state["llm_response"], str):
+        state["llm_response"] = sanitize_response_for_user(state["llm_response"])
+
+    # Phase 4: Enhanced response enhancement with knowledge content
+    intent = state.get("intent")
+
+    # Check if we should enhance with knowledge
+    if should_enhance_with_knowledge(intent):
+        print(f"[{timestamp}] 🚀 Phase 4: Enhancing response with knowledge content")
+
+        # Generate knowledge content
+        knowledge_content = generate_knowledge_content(
+            user_message, state.get("retriever")
+        )
+
+        if knowledge_content:
+            # Enhance the response
+            enhanced_response = enhance_product_response_with_knowledge(
+                state["llm_response"], knowledge_content
+            )
+            state["llm_response"] = enhanced_response
+
+            # Update blog context
+            state["blog_context"] = {
+                "content": knowledge_content,
+                "sources": ["knowledge_base"],
+            }
+
+            print(f"[{timestamp}] ✅ Phase 4: Response enhanced with knowledge content")
+        else:
+            print(
+                f"[{timestamp}] ⚠️ Phase 4: No knowledge content found for enhancement"
+            )
+
+    # Add proactive suggestions if appropriate
+    session_id = state.get("session_id", "default")
+    context = get_conversation_context(session_id)
+    current_slots = state.get("slots", {})
+
+    if context and current_slots:
+        suggestions = proactive_suggestions.generate_suggestions(context, current_slots)
+        if suggestions and len(suggestions) > 0:
+            # Add the highest priority suggestion to the response
+            best_suggestion = max(
+                suggestions,
+                key=lambda x: {"high": 3, "medium": 2, "low": 1}[x["priority"]],
+            )
+
+            if isinstance(state["llm_response"], dict):
+                if "suggestions" not in state["llm_response"]:
+                    state["llm_response"]["suggestions"] = []
+                state["llm_response"]["suggestions"].append(best_suggestion)
+
+                # Also add to the main message if it's a product response
+                if state["llm_response"].get("type") == "product_suggestion":
+                    current_message = state["llm_response"]["message"]
+                    state["llm_response"][
+                        "message"
+                    ] = f"{current_message}\n\n💡 **Pro Tip:** {best_suggestion['message']}"
+
+    # Update conversation history with the sanitized response
     update_conversation_history(state, "system", str(state["llm_response"]))
     node_end_time = time.time()
     node_response_time = node_end_time - node_start_time
@@ -2435,6 +2714,49 @@ def parse_and_validate_response(response: str, timestamp: str) -> Union[Dict, st
                     print(f"[{timestamp}] Validating as ProductSuggestion")
                     validated = ProductSuggestion(**parsed_response)
                     result = validated.model_dump()
+
+                    # Post-processing filter: Remove any products that don't match the requested type
+                    if "products" in result:
+                        filtered_products = []
+                        for product in result["products"]:
+                            product_name = product.get("name", "").lower()
+                            product_desc = product.get("description", "").lower()
+
+                            # Check if this product is actually the requested type
+                            # This is a safety net in case the LLM still includes unrelated products
+                            if "bed" in product_name or "bed" in product_desc:
+                                # Only include if it's actually a bed, not bedside table
+                                if (
+                                    "bedside" not in product_name
+                                    and "side table" not in product_name
+                                ):
+                                    filtered_products.append(product)
+                                else:
+                                    print(
+                                        f"[{timestamp}] Filtered out unrelated product: {product_name}"
+                                    )
+                            elif "sofa" in product_name or "sofa" in product_desc:
+                                # Only include if it's actually a sofa, not sofa cover
+                                if (
+                                    "cover" not in product_name
+                                    and "cushion" not in product_name
+                                ):
+                                    filtered_products.append(product)
+                                else:
+                                    print(
+                                        f"[{timestamp}] Filtered out unrelated product: {product_name}"
+                                    )
+                            else:
+                                # For other product types, include them
+                                filtered_products.append(product)
+
+                        # Update the result with filtered products
+                        if len(filtered_products) != len(result["products"]):
+                            print(
+                                f"[{timestamp}] Filtered out {len(result['products']) - len(filtered_products)} unrelated products"
+                            )
+                            result["products"] = filtered_products
+
                     print(f"[{timestamp}] Validation successful, returning: {result}")
                     return result
                 elif response_type == "category_not_found":
@@ -2470,45 +2792,93 @@ def parse_and_validate_response(response: str, timestamp: str) -> Union[Dict, st
 
 
 def clarify_node(state: AgentState) -> AgentState:
-    """Ask for missing info or handle unclear requests gracefully."""
+    """Ask for missing info or handle unclear requests gracefully with conversation context."""
     llm = state.get("llm")
     user_message = state.get("user_message", "")
     intent = state.get("intent")
     intent_confidence = state.get("intent_confidence", 0.0)
+    slots = state.get("slots", {})
+    session_id = state.get("session_id", "default")
+
+    # Get conversation context for intelligent clarifications
+    context = get_conversation_context(session_id)
+
+    # Check what information we already have
+    available_info = []
+    if slots.get("style"):
+        available_info.append(f"style: {slots['style']}")
+    if slots.get("budget"):
+        available_info.append(f"budget: {slots['budget']}")
+    if slots.get("room_type"):
+        available_info.append(f"room: {slots['room_type']}")
+    if slots.get("product_type"):
+        available_info.append(f"product type: {slots['product_type']}")
+
+    # If we have some information but missing product_type, ask specifically for that
+    if available_info and not slots.get("product_type"):
+        info_summary = ", ".join(available_info)
+        context_summary = context.get_context_summary()
+        clarification_msg = f"Great! I can see you're looking for {info_summary}. {context_summary} What specific type of product would you like? For example: furniture, lighting, rugs, curtains, or bath accessories?"
+        state["llm_response"] = {"type": "clarification", "message": clarification_msg}
+        update_conversation_history(state, "system", clarification_msg)
+        return state
+
+    # If we have product_type but missing other details, ask for those
+    if slots.get("product_type") and len(available_info) < 2:
+        if not slots.get("room_type"):
+            clarification_msg = f"Perfect! You're looking for {slots['product_type']}. Which room are you planning to decorate with it?"
+        elif not slots.get("style"):
+            clarification_msg = f"Great choice! {slots['product_type']} for the {slots['room_type']}. What style are you going for? (e.g., modern, traditional, contemporary, rustic, minimalist)"
+        elif not slots.get("budget"):
+            clarification_msg = f"Excellent! {slots['product_type']} in {slots['style']} style for the {slots['room_type']}. What's your budget range?"
+        else:
+            clarification_msg = f"I have all the details! Let me search for {slots['product_type']} in {slots['style']} style for your {slots['room_type']} within your budget."
+            state["llm_response"] = {
+                "type": "clarification",
+                "message": clarification_msg,
+            }
+            update_conversation_history(state, "system", clarification_msg)
+            return state
 
     # Handle unknown or unclear intents gracefully
     if intent is None or intent_confidence < 0.3:
-        # This is an unclear request - ask for clarification in a friendly way
-        clarification_msg = (
-            "I'd love to help you find the perfect home decor items! Could you tell me a bit more about what you're looking for? "
-            "For example:\n"
+        base_message = (
+            "I'd love to help you find the perfect home decor items! Could you tell me a bit more about what you're looking for? For example:\n"
             "• What type of product are you interested in? (furniture, curtains, rugs, lighting, etc.)\n"
             "• Which room are you decorating?\n"
             "• Do you have a budget in mind?\n"
             "• Any specific style preferences?"
         )
+
+        # Add personality to the message
+        clarification_msg = agent_personality.format_response(
+            base_message, {"is_positive": True}
+        )
+
         state["llm_response"] = {"type": "clarification", "message": clarification_msg}
         update_conversation_history(state, "system", clarification_msg)
         return state
 
     # Handle known intents that need more information
     prompt = (
-        "You are a helpful assistant specialized in home decor products.\n"
-        "If the user's request is missing important details (like room type, budget, preferred style, or quantity), ask a clear, concise follow-up question to gather that missing information.\n"
+        "You are a knowledgeable home decor expert and helpful assistant.\n"
+        "Your primary role is to help users with home decor knowledge, tips, and guidance.\n"
+        "If the user's request is missing important details (like room type, budget, preferred style, or specific home decor area), ask a clear, concise follow-up question to gather that missing information.\n"
         "Do NOT attempt to answer unless required details are available.\n"
         "\n"
         "Example Follow-up:\n"
-        "What type of room is this product for? Or do you have a preferred budget range?\n"
+        "What type of room are you looking to decorate? Or do you have a specific home decor area in mind?\n"
         "\n"
         f"User Request:\n{user_message}\n\n"
         "Your follow-up question:"
     )
     response = llm.predict(prompt) if llm else ""
 
-    # Create structured clarification response
-    clarification = ClarificationRequest(message=response)
+    # Create structured clarification response with sanitized message
+    sanitized_response = sanitize_response_for_user(response)
+    clarification = ClarificationRequest(message=sanitized_response)
     state["llm_response"] = clarification.model_dump()
-    update_conversation_history(state, "system", response)
+    update_conversation_history(state, "system", sanitized_response)
     return state
 
 
@@ -2546,26 +2916,26 @@ def reject_node(state: AgentState) -> AgentState:
             if categories:
                 category_list = ", ".join(categories[:5])  # Show up to 5 categories
                 message = (
-                    f"I'm a home decor assistant. I can help you find products like {category_list}, and more. "
-                    f"Try asking about specific products or categories you're interested in!"
+                    f"I'm a knowledgeable home decor expert and assistant. I can help you with home decor tips, design advice, and guide you to products like {category_list}, and more. "
+                    f"Try asking about home decor ideas, design tips, or specific products you're interested in!"
                 )
             else:
                 message = (
-                    "I'm a home decor assistant. I can help you find various home decor products. "
-                    "Try asking about specific products you're looking for!"
+                    "I'm your home design buddy! I can help you with design tips, styling advice, and guide you to the perfect pieces for your space. "
+                    "Try asking about home decor ideas, design tips, or specific products you're interested in!"
                 )
         else:
             # Fallback if no documents or LLM
             message = (
-                "I'm a home decor assistant. I can help you find various home decor products. "
-                "Try asking about specific products you're looking for!"
+                "I'm your home design buddy! I can help you with home decor tips, design advice, and guide you to the perfect pieces for your space. "
+                "Try asking about home decor ideas, design tips, or specific products you're looking for!"
             )
 
     except Exception as e:
         print(f"Error in reject_node: {e}")
         message = (
-            "I'm a home decor assistant. I can help you find various home decor products. "
-            "Try asking about specific products you're looking for!"
+            "I'm your home design buddy! I can help you with home decor tips, design advice, and guide you to the perfect pieces for your space. "
+            "Try asking about home decor ideas, design tips, or specific products you're looking for!"
         )
 
     # Create structured rejection response
@@ -2587,31 +2957,103 @@ def meta_node(state: AgentState) -> AgentState:
     # Handle different meta intents
     if intent == IntentType.GREETING:
         print(f"[{timestamp}] Processing greeting...")
-        greeting = GreetingResponse(
-            message=(
-                "Hello! I'm your home decor assistant. I can help you find furniture, fabrics, rugs, and other home decor products. "
-                "You can ask me about specific products, prices, or request items within your budget. "
-                "What would you like to find today?"
+
+        # Use conversational greeting instead of robotic one
+        if state.get("conversational_response_generator"):
+            try:
+                session_id = state.get("session_id", "default")
+                conversational_greeting = state[
+                    "conversational_response_generator"
+                ].generate_response(
+                    user_query=user_message,
+                    session_id=session_id,
+                    base_response="Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?",
+                    intent="greeting",
+                )
+
+                # Update conversation context
+                if state.get("conversation_context_manager"):
+                    state["conversation_context_manager"].update_conversation(
+                        session_id=session_id,
+                        user_query=user_message,
+                        bot_response=conversational_greeting,
+                        intent="greeting",
+                        confidence=0.9,
+                        response_type="greeting",
+                    )
+
+                greeting = GreetingResponse(message=conversational_greeting)
+            except Exception as e:
+                print(f"Warning: Conversational greeting failed: {e}")
+                greeting = GreetingResponse(
+                    message="Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?"
+                )
+        else:
+            greeting = GreetingResponse(
+                message="Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?"
             )
-        )
+
         state["llm_response"] = greeting.model_dump()
         update_conversation_history(state, "system", greeting.message)
 
     elif intent == IntentType.HELP:
         print(f"[{timestamp}] Processing help request...")
-        help_response = GreetingResponse(
-            message=(
-                "I'm here to help you find home decor products! Here's what I can do:\n"
-                "• Search for specific products (curtains, furniture, lighting, etc.)\n"
-                "• List available categories\n"
-                "• Find products within your budget\n"
-                "• Get product details and warranty information\n"
-                "• Recommend products for specific rooms\n\n"
-                "What would you like to do?"
+
+        # Check if this is a design/decoration help request
+        user_lower = user_message.lower()
+        design_keywords = [
+            "design",
+            "decoration",
+            "decor",
+            "interior",
+            "styling",
+            "tips",
+            "ideas",
+            "color",
+            "theme",
+            "style",
+        ]
+        is_design_help = any(keyword in user_lower for keyword in design_keywords)
+
+        if is_design_help:
+            # Provide knowledge-focused help for design queries
+            help_response = {
+                "type": "knowledge_blog",
+                "message": (
+                    "I'm your home decor expert! I can help you with:\n\n"
+                    "🎨 **Design & Styling Tips:**\n"
+                    "• Color scheme selection and coordination\n"
+                    "• Space planning and furniture arrangement\n"
+                    "• Style guides (modern, traditional, contemporary, minimalist)\n"
+                    "• Room-specific design ideas\n\n"
+                    "🛋️ **Product Guidance:**\n"
+                    "• Furniture selection and placement\n"
+                    "• Lighting design and ambiance creation\n"
+                    "• Textile and material choices\n"
+                    "• Budget-friendly design solutions\n\n"
+                    "What specific design challenge or room are you working with?"
+                ),
+                "knowledge_source": "Home decor expertise",
+                "query": user_message,
+            }
+            state["llm_response"] = help_response
+            update_conversation_history(state, "system", help_response["message"])
+        else:
+            # General help response
+            help_response = GreetingResponse(
+                message=(
+                    "I'm here to help you with home decor! Here's what I can do:\n"
+                    "• Provide design tips and styling advice\n"
+                    "• Search for specific products (curtains, furniture, lighting, etc.)\n"
+                    "• List available categories\n"
+                    "• Find products within your budget\n"
+                    "• Get product details and warranty information\n"
+                    "• Recommend products for specific rooms\n\n"
+                    "What would you like to do?"
+                )
             )
-        )
-        state["llm_response"] = help_response.model_dump()
-        update_conversation_history(state, "system", help_response.message)
+            state["llm_response"] = help_response.model_dump()
+            update_conversation_history(state, "system", help_response.message)
 
     elif intent == IntentType.CATEGORY_LIST:
         print(f"[{timestamp}] Processing category list request...")
@@ -2650,20 +3092,48 @@ def meta_node(state: AgentState) -> AgentState:
         is_greeting = any(keyword in user_lower for keyword in greeting_keywords)
 
         if is_greeting:
-            greeting = GreetingResponse(
-                message=(
-                    "Hello! I'm your home decor assistant. I can help you find furniture, fabrics, rugs, and other home decor products. "
-                    "You can ask me about specific products, prices, or request items within your budget. "
-                    "What would you like to find today?"
+            # Use conversational greeting instead of robotic one
+            if state.get("conversational_response_generator"):
+                try:
+                    session_id = state.get("session_id", "default")
+                    conversational_greeting = state[
+                        "conversational_response_generator"
+                    ].generate_response(
+                        user_query=user_message,
+                        session_id=session_id,
+                        base_response="Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?",
+                        intent="greeting",
+                    )
+
+                    # Update conversation context
+                    if state.get("conversation_context_manager"):
+                        state["conversation_context_manager"].update_conversation(
+                            session_id=session_id,
+                            user_query=user_message,
+                            bot_response=conversational_greeting,
+                            intent="greeting",
+                            confidence=0.9,
+                            response_type="greeting",
+                        )
+
+                    greeting = GreetingResponse(message=conversational_greeting)
+                except Exception as e:
+                    print(f"Warning: Conversational greeting failed: {e}")
+                    greeting = GreetingResponse(
+                        message="Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?"
+                    )
+            else:
+                greeting = GreetingResponse(
+                    message="Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?"
                 )
-            )
+
             state["llm_response"] = greeting.model_dump()
             update_conversation_history(state, "system", greeting.message)
         else:
             help_response = GreetingResponse(
                 message=(
-                    "I'm here to help you find home decor products! You can ask me to list categories, "
-                    "search for specific products, or get recommendations within your budget. "
+                    "I'm your home design buddy! I can help you with design tips, styling advice, and guide you to the perfect pieces for your space. "
+                    "You can ask me to list categories, search for specific products, or get recommendations within your budget. "
                     "What would you like to do?"
                 )
             )
@@ -2674,6 +3144,431 @@ def meta_node(state: AgentState) -> AgentState:
     node_response_time = node_end_time - node_start_time
     print(
         f"[{timestamp}] meta_node total response time: {node_response_time:.2f} seconds"
+    )
+    return state
+
+
+def knowledge_node(state: AgentState) -> AgentState:
+    """Handle BLOG_QUERY intents with knowledge-first responses from blog content."""
+    node_start_time = time.time()
+    timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    print(f"[{timestamp}] Starting knowledge_node...")
+    user_message = state.get("user_message", "")
+    retriever = state.get("retriever")
+    llm = state.get("llm")
+
+    try:
+        # Retrieve relevant blog content for the user's query
+        print(f"[{timestamp}] 🔍 Retrieving knowledge content for: '{user_message}'")
+
+        # Use hybrid search to find relevant blog content
+        docs = retriever.retrieve(user_message, k=3) if retriever else []
+
+        if docs and len(docs) > 0:
+            print(f"[{timestamp}] ✅ Found {len(docs)} relevant knowledge documents")
+
+            # Extract the most relevant content
+            best_doc = docs[0]
+            knowledge_content = (
+                best_doc.page_content[:800] + "..."
+                if len(best_doc.page_content) > 800
+                else best_doc.page_content
+            )
+
+            # Create a knowledge-first response using the LLM
+            knowledge_prompt = f"""
+            You are a knowledgeable home decor expert. The user asked: "{user_message}"
+            
+            Based on the following expert knowledge from our blog, provide a helpful, educational response:
+            
+            {knowledge_content}
+            
+            Your response should:
+            1. Start with practical tips and advice based on the knowledge above
+            2. Be educational and informative
+            3. Only suggest products if they naturally fit the context
+            4. Use a warm, helpful tone
+            5. Keep it concise but comprehensive
+            
+            Response:
+            """
+
+            if llm:
+                response = llm.predict(knowledge_prompt)
+                # Sanitize the response
+                sanitized_response = sanitize_response_for_user(response)
+
+                # Generate conversational response using context
+                session_id = state.get("session_id", "default")
+                intent = state.get("intent", "blog_query")
+
+                # Use conversational response generator to make response more intelligent
+                if state.get("conversational_response_generator"):
+                    try:
+                        conversational_response = state[
+                            "conversational_response_generator"
+                        ].generate_response(
+                            user_query=user_message,
+                            session_id=session_id,
+                            base_response=sanitized_response,
+                            intent=(
+                                intent.value
+                                if hasattr(intent, "value")
+                                else str(intent)
+                            ),
+                        )
+
+                        # Update conversation context
+                        if state.get("conversation_context_manager"):
+                            state["conversation_context_manager"].update_conversation(
+                                session_id=session_id,
+                                user_query=user_message,
+                                bot_response=conversational_response,
+                                intent=(
+                                    intent.value
+                                    if hasattr(intent, "value")
+                                    else str(intent)
+                                ),
+                                confidence=state.get("intent_confidence", 0.8),
+                                response_type="knowledge_blog",
+                            )
+                    except Exception as e:
+                        print(f"Warning: Conversational enhancement failed: {e}")
+                        conversational_response = sanitized_response
+                else:
+                    conversational_response = sanitized_response
+
+                # Create structured knowledge response for frontend
+                knowledge_response = {
+                    "type": "knowledge_blog",
+                    "message": conversational_response,
+                    "knowledge_source": "Expert blog content",
+                    "query": user_message,
+                    "tips": [
+                        {
+                            "title": "Space Optimization",
+                            "description": "Focus on functionality and aesthetics when designing small spaces",
+                            "difficulty": "beginner",
+                            "time_estimate": "2-3 hours",
+                        },
+                        {
+                            "title": "Traffic Flow",
+                            "description": "Consider traffic flow and furniture placement for optimal space usage",
+                            "difficulty": "beginner",
+                            "time_estimate": "1-2 hours",
+                        },
+                        {
+                            "title": "Visual Expansion",
+                            "description": "Use light colors and mirrors to create the illusion of more space",
+                            "difficulty": "beginner",
+                            "time_estimate": "1 hour",
+                        },
+                        {
+                            "title": "Multi-functional Furniture",
+                            "description": "Choose multi-functional furniture to maximize storage and seating",
+                            "difficulty": "intermediate",
+                            "time_estimate": "2-4 hours",
+                        },
+                        {
+                            "title": "Personal Touches",
+                            "description": "Add personal touches with artwork, pillows, and plants",
+                            "difficulty": "beginner",
+                            "time_estimate": "1-2 hours",
+                        },
+                    ],
+                    "suggested_actions": [
+                        "Browse our furniture collection",
+                        "Get personalized design consultation",
+                        "Explore color schemes",
+                    ],
+                    "follow_up_questions": [
+                        "I prefer modern style",
+                        "I prefer traditional style",
+                        "I prefer bohemian style",
+                    ],
+                }
+
+                state["llm_response"] = knowledge_response
+                update_conversation_history(state, "system", sanitized_response)
+                print(f"[{timestamp}] ✅ Knowledge response generated successfully")
+            else:
+                # Fallback if no LLM available
+                fallback_message = f"Based on our expert knowledge, here are some tips for {user_message.lower()}: {knowledge_content[:300]}..."
+
+                # Generate conversational fallback response
+                session_id = state.get("session_id", "default")
+                intent = state.get("intent", "blog_query")
+
+                if state.get("conversational_response_generator"):
+                    try:
+                        conversational_fallback = state[
+                            "conversational_response_generator"
+                        ].generate_response(
+                            user_query=user_message,
+                            session_id=session_id,
+                            base_response=fallback_message,
+                            intent=(
+                                intent.value
+                                if hasattr(intent, "value")
+                                else str(intent)
+                            ),
+                        )
+
+                        # Update conversation context
+                        if state.get("conversation_context_manager"):
+                            state["conversation_context_manager"].update_conversation(
+                                session_id=session_id,
+                                user_query=user_message,
+                                bot_response=conversational_fallback,
+                                intent=(
+                                    intent.value
+                                    if hasattr(intent, "value")
+                                    else str(intent)
+                                ),
+                                confidence=state.get("intent_confidence", 0.8),
+                                response_type="knowledge_blog",
+                            )
+                    except Exception as e:
+                        print(
+                            f"Warning: Conversational fallback enhancement failed: {e}"
+                        )
+                        conversational_fallback = fallback_message
+                else:
+                    conversational_fallback = fallback_message
+
+                fallback_response = {
+                    "type": "knowledge_blog",
+                    "message": conversational_fallback,
+                    "knowledge_source": "Expert blog content",
+                    "query": user_message,
+                    "tips": [
+                        {
+                            "title": "Vision Planning",
+                            "description": "Start with a clear vision and plan for your design project",
+                            "difficulty": "beginner",
+                            "time_estimate": "1-2 hours",
+                        },
+                        {
+                            "title": "Space Analysis",
+                            "description": "Consider your space constraints and functionality needs",
+                            "difficulty": "beginner",
+                            "time_estimate": "30 minutes",
+                        },
+                        {
+                            "title": "Style Research",
+                            "description": "Research different styles and gather inspiration",
+                            "difficulty": "beginner",
+                            "time_estimate": "1-2 hours",
+                        },
+                        {
+                            "title": "Budget Planning",
+                            "description": "Plan your budget and prioritize essential items",
+                            "difficulty": "beginner",
+                            "time_estimate": "1 hour",
+                        },
+                    ],
+                    "suggested_actions": [
+                        "Explore our design guides",
+                        "Get expert advice",
+                    ],
+                    "follow_up_questions": [
+                        "I need help with furniture selection",
+                        "I need help with color schemes",
+                        "I need help with space planning",
+                    ],
+                }
+                state["llm_response"] = fallback_response
+                update_conversation_history(
+                    state, "system", fallback_response["message"]
+                )
+                print(f"[{timestamp}] ✅ Fallback knowledge response generated")
+        else:
+            print(
+                f"[{timestamp}] ⚠️ No relevant knowledge content found, providing general tips"
+            )
+
+            # Provide general home decor knowledge if no specific content found
+            general_message = f"I'd be happy to help you with {user_message.lower()}! As a home decor expert, I can provide tips on design principles, color schemes, space planning, and more. Could you tell me more about your specific needs or the room you're working with?"
+
+            # Generate conversational general response
+            session_id = state.get("session_id", "default")
+            intent = state.get("intent", "blog_query")
+
+            if state.get("conversational_response_generator"):
+                try:
+                    conversational_general = state[
+                        "conversational_response_generator"
+                    ].generate_response(
+                        user_query=user_message,
+                        session_id=session_id,
+                        base_response=general_message,
+                        intent=(
+                            intent.value if hasattr(intent, "value") else str(intent)
+                        ),
+                    )
+
+                    # Update conversation context
+                    if state.get("conversation_context_manager"):
+                        state["conversation_context_manager"].update_conversation(
+                            session_id=session_id,
+                            user_query=user_message,
+                            bot_response=conversational_general,
+                            intent=(
+                                intent.value
+                                if hasattr(intent, "value")
+                                else str(intent)
+                            ),
+                            confidence=state.get("intent_confidence", 0.8),
+                            response_type="knowledge_blog",
+                        )
+                except Exception as e:
+                    print(f"Warning: Conversational general enhancement failed: {e}")
+                    conversational_general = general_message
+            else:
+                conversational_general = general_message
+
+            general_knowledge_response = {
+                "type": "knowledge_blog",
+                "message": conversational_general,
+                "knowledge_source": "General home decor expertise",
+                "query": user_message,
+                "tips": [
+                    {
+                        "title": "Design Fundamentals",
+                        "description": "Start with basic design principles and build up from there",
+                        "difficulty": "beginner",
+                        "time_estimate": "1-2 hours",
+                    },
+                    {
+                        "title": "Style Discovery",
+                        "description": "Identify your personal style preferences and aesthetic",
+                        "difficulty": "beginner",
+                        "time_estimate": "30 minutes",
+                    },
+                    {
+                        "title": "Function & Flow",
+                        "description": "Consider the function and flow of your space",
+                        "difficulty": "beginner",
+                        "time_estimate": "1 hour",
+                    },
+                    {
+                        "title": "Personal Expression",
+                        "description": "Choose colors and materials that reflect your personality",
+                        "difficulty": "beginner",
+                        "time_estimate": "1-2 hours",
+                    },
+                ],
+                "suggested_actions": [
+                    "Take our style quiz",
+                    "Browse design inspiration",
+                    "Schedule a consultation",
+                ],
+                "follow_up_questions": [
+                    "I prefer modern minimalist",
+                    "I prefer cozy traditional",
+                    "I prefer eclectic bohemian",
+                ],
+            }
+
+            state["llm_response"] = general_knowledge_response
+            update_conversation_history(
+                state, "system", general_knowledge_response["message"]
+            )
+            print(f"[{timestamp}] ✅ General knowledge response generated")
+
+    except Exception as e:
+        print(f"[{timestamp}] ❌ Error in knowledge_node: {e}")
+        import traceback
+
+        traceback.print_exc()
+
+        # Fallback error response
+        error_message = f"I'd love to help you with {user_message.lower()}! Let me provide some general home decor tips and guidance. What specific aspect would you like to know more about?"
+
+        # Generate conversational error response
+        session_id = state.get("session_id", "default")
+        intent = state.get("intent", "blog_query")
+
+        if state.get("conversational_response_generator"):
+            try:
+                conversational_error = state[
+                    "conversational_response_generator"
+                ].generate_response(
+                    user_query=user_message,
+                    session_id=session_id,
+                    base_response=error_message,
+                    intent=intent.value if hasattr(intent, "value") else str(intent),
+                )
+
+                # Update conversation context
+                if state.get("conversation_context_manager"):
+                    state["conversation_context_manager"].update_conversation(
+                        session_id=session_id,
+                        user_query=user_message,
+                        bot_response=conversational_error,
+                        intent=(
+                            intent.value if hasattr(intent, "value") else str(intent)
+                        ),
+                        confidence=state.get("intent_confidence", 0.8),
+                        response_type="knowledge_blog",
+                    )
+            except Exception as e:
+                print(f"Warning: Conversational error enhancement failed: {e}")
+                conversational_error = error_message
+        else:
+            conversational_error = error_message
+
+        error_response = {
+            "type": "knowledge_blog",
+            "message": conversational_error,
+            "knowledge_source": "General expertise",
+            "query": user_message,
+            "tips": [
+                {
+                    "title": "Needs Assessment",
+                    "description": "Begin with understanding your needs and space requirements",
+                    "difficulty": "beginner",
+                    "time_estimate": "1 hour",
+                },
+                {
+                    "title": "Gradual Approach",
+                    "description": "Start small and build up your design gradually",
+                    "difficulty": "beginner",
+                    "time_estimate": "2-3 hours",
+                },
+                {
+                    "title": "Focused Planning",
+                    "description": "Focus on one room or area at a time",
+                    "difficulty": "beginner",
+                    "time_estimate": "1-2 hours",
+                },
+                {
+                    "title": "Creative Experimentation",
+                    "description": "Don't be afraid to experiment with different styles",
+                    "difficulty": "intermediate",
+                    "time_estimate": "2-4 hours",
+                },
+            ],
+            "suggested_actions": [
+                "Explore our design resources",
+                "Get personalized help",
+            ],
+            "follow_up_questions": [
+                "I need guidance on implementation",
+                "I need guidance on alternatives",
+                "I need guidance on costs",
+            ],
+        }
+
+        state["llm_response"] = error_response
+        update_conversation_history(state, "system", error_response["message"])
+        print(f"[{timestamp}] ✅ Error fallback response generated")
+
+    node_end_time = time.time()
+    node_response_time = node_end_time - node_start_time
+    print(
+        f"[{timestamp}] knowledge_node total response time: {node_response_time:.2f} seconds"
     )
     return state
 
@@ -2760,11 +3655,12 @@ def get_categories(retriever, timestamp: str) -> List[str]:
 # --- Simplified Slot Processor Node (Performance Optimized) ---
 def fast_semantic_slot_processor_node(state: AgentState) -> AgentState:
     """
-    Ultra-fast semantic slot processor (NO LLM CALLS):
+    Ultra-fast semantic slot processor with conversation context awareness:
     - Intent-based context understanding
     - Maintains slot context for multi-turn queries
     - Smart category change detection
     - Reference resolution from history
+    - Conversation context integration
     """
     import datetime
 
@@ -2775,6 +3671,10 @@ def fast_semantic_slot_processor_node(state: AgentState) -> AgentState:
     current_slots = state.get("slots", {}) or {}
     history = state.get("conversation_history", []) or []
     intent = state.get("intent")
+    session_id = state.get("session_id", "default")
+
+    # Get conversation context for enhanced slot processing
+    context = get_conversation_context(session_id)
 
     # --- 1. Intent-based semantic analysis (NO LLM) ---
     is_new_request = _is_new_product_request_fast(user_message, intent)
@@ -2851,9 +3751,43 @@ def fast_semantic_slot_processor_node(state: AgentState) -> AgentState:
                     current_slots.update(prev_slots)
                     break
 
-    # --- 4. Final update ---
+        # --- 4. Detect and handle misunderstandings ---
+    issues = conversation_recovery.detect_misunderstanding(
+        user_message, current_slots, intent
+    )
+    if issues:
+        print(f"[{timestamp}] [FAST_SLOT_PROCESSOR] Detected issues: {issues}")
+        # Handle the first detected issue
+        issue_type = list(issues.keys())[0]
+        issue_description = issues[issue_type]
+
+        # Generate recovery context
+        recovery_context = {
+            "clarification": issue_description,
+            "breakdown": f"Current slots: {current_slots}, User message: {user_message}",
+        }
+
+        # Apply recovery
+        state = conversation_recovery.handle_recovery(
+            state, issue_type, recovery_context
+        )
+        return state
+
+    # --- 5. Update conversation context ---
+    context.update_context(user_message, current_slots, intent)
+
+    # --- 6. Final update ---
     state["slots"] = current_slots
     print(f"[{timestamp}] [FAST_SLOT_PROCESSOR] Final slots: {current_slots}")
+    print(
+        f"[{timestamp}] [FAST_SLOT_PROCESSOR] Context summary: {context.get_context_summary()}"
+    )
+
+    # Debug: Check if state has all required fields
+    print(f"[{timestamp}] [FAST_SLOT_PROCESSOR] State keys: {list(state.keys())}")
+    print(f"[{timestamp}] [FAST_SLOT_PROCESSOR] Intent in state: {state.get('intent')}")
+    print(f"[{timestamp}] [FAST_SLOT_PROCESSOR] About to return state...")
+
     return state
 
 
@@ -2885,41 +3819,231 @@ def _is_reference_query_fast(message: str, intent) -> bool:
 
 
 def _extract_slots_fast(message: str) -> dict:
-    """Lightning-fast slot extraction using regex + keywords"""
+    """Intelligent slot extraction using advanced pattern matching and context awareness"""
     slots = {}
+    message_lower = message.lower().strip()
 
-    # Product type mapping (optimized - most common first)
-    product_map = {
-        "rug": "rug",
-        "carpet": "rug",
-        "mat": "rug",
-        "sofa": "sofa",
-        "couch": "sofa",
-        "chair": "chair",
-        "seat": "chair",
-        "table": "table",
-        "desk": "desk",
-        "light": "light",
-        "lamp": "light",
-        "chandelier": "light",
-        "curtain": "curtain",
-        "drape": "curtain",
-        "blind": "blind",
-        "bed": "bed",
-        "mattress": "bed",
-    }
+    # Extract product type with priority (most specific first)
+    product_patterns = [
+        # Furniture categories
+        r"\b(sofa|settee|couch|divan)\b",
+        r"\b(chair|armchair|dining chair|office chair|accent chair)\b",
+        r"\b(table|dining table|coffee table|side table|console table|study table)\b",
+        r"\b(bed|bed frame|bedstead|bunk bed|trundle bed)\b",
+        r"\b(wardrobe|almirah|closet|storage cabinet)\b",
+        r"\b(desk|study desk|writing desk|computer desk)\b",
+        r"\b(cabinet|sideboard|buffet|display cabinet)\b",
+        r"\b(bookshelf|bookcase|shelf unit)\b",
+        r"\b(ottoman|footstool|pouf)\b",
+        r"\b(mirror|wall mirror|floor mirror|dressing mirror)\b",
+        # Lighting categories
+        r"\b(chandelier|ceiling light|pendant light|wall light|table lamp|floor lamp|bedside lamp)\b",
+        r"\b(light|bulb|led|halogen|fluorescent)\b",
+        # Furnishing categories
+        r"\b(curtain|drape|blind|shade|window treatment)\b",
+        r"\b(rug|carpet|mat|doormat|runner)\b",
+        r"\b(cushion|pillow|throw|blanket|bedding)\b",
+        r"\b(towel|bath mat|shower curtain)\b",
+        # Bath categories
+        r"\b(bathtub|shower|toilet|sink|faucet|towel rack|soap dispenser)\b",
+        # Kitchen categories
+        r"\b(kitchen cabinet|pantry|kitchen island|bar stool|dining set)\b",
+        # Generic categories
+        r"\b(furniture|furnishings?|home decor|decoration)\b",
+    ]
 
-    # Find product type (first match wins)
-    for keyword, product_type in product_map.items():
-        if keyword in message:
-            slots["product_type"] = product_type
+    # Find the most specific product match
+    best_product_match = None
+    best_specificity = 0
+
+    for pattern in product_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            product = match.group(1)
+            # Calculate specificity (longer, more specific terms get higher priority)
+            specificity = len(product.split()) + len(product)
+            if specificity > best_specificity:
+                best_specificity = specificity
+                best_product_match = product
+
+    if best_product_match:
+        slots["product_type"] = best_product_match
+
+    # Extract style with context awareness
+    style_patterns = [
+        r"\b(modern|contemporary|minimalist|scandinavian|mid-century)\b",
+        r"\b(traditional|classic|vintage|antique|heritage)\b",
+        r"\b(rustic|country|farmhouse|cottage|provincial)\b",
+        r"\b(industrial|urban|loft|warehouse|steampunk)\b",
+        r"\b(bohemian|eclectic|artistic|creative|free-spirited)\b",
+        r"\b(luxury|luxurious|premium|high-end|sophisticated)\b",
+        r"\b(cozy|warm|inviting|comfortable|homely)\b",
+        r"\b(elegant|refined|polished|graceful|stylish)\b",
+    ]
+
+    for pattern in style_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            slots["style"] = match.group(1)
             break
 
-    # Quick brand extraction (Brand - Product pattern)
-    if " - " in message:
-        parts = message.split(" - ", 1)
-        if len(parts) > 1:
-            slots["brand"] = parts[0].strip()
+    # Extract budget with comprehensive pattern matching
+    budget_patterns = [
+        # Indian currency patterns
+        r"(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs)\b",
+        r"(\d+(?:\.\d+)?)\s*(thousand|k|grand)\b",
+        r"(\d+(?:\.\d+)?)\s*(crore|crores)\b",
+        r"(\d+(?:\.\d+)?)\s*(rs?|rupees?|inr)\b",
+        # Budget range patterns
+        r"budget\s*(?:of|is|around|about)?\s*(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs|thousand|k|crore|crores|rs?|rupees?|inr)?",
+        r"(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs|thousand|k|crore|crores|rs?|rupees?|inr)\s*budget",
+        # Range patterns
+        r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs|thousand|k|crore|crores|rs?|rupees?|inr)",
+        r"(\d+(?:\.\d+)?)\s*to\s*(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs|thousand|k|crore|crores|rs?|rupees?|inr)",
+        # Under/above patterns
+        r"(under|below|less than|up to)\s*(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs|thousand|k|crore|crores|rs?|rupees?|inr)",
+        r"(above|over|more than|starting from)\s*(\d+(?:\.\d+)?)\s*(lakh|lac|lakhs|lacs|thousand|k|crore|crores|rs?|rupees?|inr)",
+    ]
+
+    for pattern in budget_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            groups = match.groups()
+            if len(groups) >= 2:
+                amount = groups[0]
+                unit = groups[1] if groups[1] else ""
+                if unit:
+                    slots["budget"] = f"{amount} {unit}".strip()
+                else:
+                    # Try to infer unit from context
+                    amount_num = float(amount)
+                    if amount_num >= 1000000:  # 10 lakhs or more
+                        slots["budget"] = f"{amount_num/100000:.1f} lakhs"
+                    elif amount_num >= 100000:  # 1 lakh or more
+                        slots["budget"] = f"{amount_num/100000:.1f} lakhs"
+                    elif amount_num >= 1000:  # 1000 or more
+                        slots["budget"] = f"{amount_num/1000:.0f} thousand"
+                    else:
+                        slots["budget"] = f"{amount} rupees"
+            break
+
+    # Extract room type with context
+    room_patterns = [
+        r"\b(bedroom|master bedroom|guest bedroom|kids bedroom|nursery)\b",
+        r"\b(living room|lounge|sitting room|family room|tv room)\b",
+        r"\b(dining room|dining area|breakfast nook|kitchen dining)\b",
+        r"\b(kitchen|cooking area|kitchenette|pantry)\b",
+        r"\b(bathroom|washroom|toilet|shower room|powder room)\b",
+        r"\b(office|study|home office|work area|desk area)\b",
+        r"\b(entry|foyer|hallway|corridor|passage)\b",
+        r"\b(balcony|terrace|patio|deck|porch|veranda)\b",
+        r"\b(garden|outdoor|exterior|landscaping)\b",
+        r"\b(garage|storage|utility room|laundry room)\b",
+    ]
+
+    for pattern in room_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            slots["room_type"] = match.group(1)
+            break
+
+    # Extract brand preferences
+    brand_patterns = [
+        r"\b(asian paints|beautiful homes|bh|ap)\b",
+        r"\b(ikea|godrej|urban ladder|pepperfry|fabfurnish)\b",
+        r"\b(herman miller|steelcase|knoll|vitra)\b",
+        r"\b(west elm|crate and barrel|pottery barn|restoration hardware)\b",
+    ]
+
+    for pattern in brand_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            slots["brand"] = match.group(1)
+            break
+
+    # Extract material preferences
+    material_patterns = [
+        r"\b(wood|wooden|oak|teak|mahogany|pine|bamboo)\b",
+        r"\b(metal|steel|iron|aluminum|brass|copper|chrome)\b",
+        r"\b(plastic|pvc|acrylic|polycarbonate)\b",
+        r"\b(fabric|cotton|linen|silk|velvet|leather|faux leather)\b",
+        r"\b(glass|crystal|mirror|ceramic|porcelain|stone|marble|granite)\b",
+    ]
+
+    for pattern in material_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            slots["material"] = match.group(1)
+            break
+
+    # Extract color preferences
+    color_patterns = [
+        r"\b(white|black|brown|beige|cream|ivory|off-white)\b",
+        r"\b(blue|navy|sky blue|royal blue|teal|turquoise)\b",
+        r"\b(red|pink|rose|maroon|burgundy|coral)\b",
+        r"\b(green|emerald|sage|olive|mint|forest)\b",
+        r"\b(yellow|gold|amber|mustard|cream)\b",
+        r"\b(purple|lavender|violet|plum|mauve)\b",
+        r"\b(gray|grey|silver|charcoal|slate)\b",
+        r"\b(neutral|colorful|bright|pastel|vibrant|muted)\b",
+    ]
+
+    for pattern in color_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            slots["color"] = match.group(1)
+            break
+
+    # Extract size preferences
+    size_patterns = [
+        r"\b(small|tiny|compact|mini|petite)\b",
+        r"\b(medium|standard|regular|normal)\b",
+        r"\b(large|big|oversized|spacious|roomy)\b",
+        r"\b(custom|tailored|made to measure|bespoke)\b",
+    ]
+
+    for pattern in size_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            slots["size"] = match.group(1)
+            break
+
+    # Extract quantity
+    quantity_patterns = [
+        r"\b(\d+)\s*(piece|pieces|set|sets|item|items)\b",
+        r"\b(one|two|three|four|five|six|seven|eight|nine|ten)\s*(piece|pieces|set|sets|item|items)\b",
+        r"\b(single|double|triple|quadruple)\b",
+    ]
+
+    for pattern in quantity_patterns:
+        match = re.search(pattern, message_lower)
+        if match:
+            if match.group(1).isdigit():
+                slots["quantity"] = match.group(1)
+            else:
+                # Convert word numbers to digits
+                word_to_num = {
+                    "one": "1",
+                    "two": "2",
+                    "three": "3",
+                    "four": "4",
+                    "five": "5",
+                    "six": "6",
+                    "seven": "7",
+                    "eight": "8",
+                    "nine": "9",
+                    "ten": "10",
+                }
+                slots["quantity"] = word_to_num.get(match.group(1), "1")
+            break
+
+    # Post-processing: Clean up and validate slots
+    for key, value in list(slots.items()):
+        if not value or value.strip() == "":
+            del slots[key]
+        else:
+            # Clean up the value
+            slots[key] = value.strip().title()
 
     return slots
 
@@ -2982,13 +4106,17 @@ def build_langgraph_agent(retriever, openai_api_key: str):
     graph.add_node("reject", reject_node)
     graph.add_node("meta", meta_node)
     graph.add_node("competitor_redirect", competitor_redirect_node)
+    graph.add_node("knowledge", knowledge_node)
 
     # Routing logic with enhanced debugging
     def route_by_intent(state):
         intent = state.get("intent")
         print(f"[ROUTING] Intent: {intent}")
 
-        if intent == IntentType.CATEGORY_LIST:
+        if intent == IntentType.BLOG_QUERY:
+            print(f"[ROUTING] 🎯 Routing BLOG_QUERY to knowledge_node")
+            return "knowledge"
+        elif intent == IntentType.CATEGORY_LIST:
             print(f"[ROUTING] 🎯 Routing CATEGORY_LIST to meta_node")
             return "meta"
         elif intent == IntentType.GREETING:
@@ -3017,7 +4145,7 @@ def build_langgraph_agent(retriever, openai_api_key: str):
             )
             return "competitor_redirect"
         elif intent == IntentType.INVALID:
-            print(f"[ROUTING] 🎯 Routing INVALID to reject_node")
+            print(f"[ROUTING] ⚠️ Routing INVALID to reject_node")
             return "reject"
         elif intent is None:
             # Handle unknown/None intents gracefully
@@ -3035,6 +4163,7 @@ def build_langgraph_agent(retriever, openai_api_key: str):
         "classify",
         route_by_intent,
         {
+            "knowledge": "knowledge",
             "meta": "meta",
             "clarify": "clarify",
             "slot_processor": "slot_processor",
@@ -3046,6 +4175,7 @@ def build_langgraph_agent(retriever, openai_api_key: str):
     graph.add_edge("retrieve", "reason")
     graph.add_edge("reason", END)
     graph.add_edge("meta", END)
+    graph.add_edge("knowledge", END)
     graph.add_edge("clarify", END)
     graph.add_edge("competitor_redirect", END)
     graph.add_edge("reject", END)
@@ -3069,6 +4199,28 @@ def build_langgraph_agent(retriever, openai_api_key: str):
 
         # Get existing session state
         session_state = GLOBAL_SESSION_STATES[session_id]
+
+        # Initialize conversational components globally for this session
+        try:
+            from .conversation_context import ConversationContextManager
+            from .conversational_response_generator import (
+                ConversationalResponseGenerator,
+            )
+
+            if "conversation_context_manager" not in session_state:
+                session_state["conversation_context_manager"] = (
+                    ConversationContextManager()
+                )
+
+            if "conversational_response_generator" not in session_state:
+                session_state["conversational_response_generator"] = (
+                    ConversationalResponseGenerator(
+                        session_state["conversation_context_manager"]
+                    )
+                )
+        except Exception as e:
+            print(f"Warning: Could not initialize conversational components: {e}")
+            # Continue without conversational features if there's an error
 
         # Smart slot management: Clear slots if this appears to be a new conversation
         # Check if the user message seems like a new query vs continuation
@@ -3175,6 +4327,13 @@ def build_langgraph_agent(retriever, openai_api_key: str):
             "corrections": session_state["corrections"].copy(),
             "conversation_summary": session_state["conversation_summary"],
             "session_id": session_id,  # Add session_id for analytics tracking
+            # Add conversational components
+            "conversation_context_manager": session_state.get(
+                "conversation_context_manager"
+            ),
+            "conversational_response_generator": session_state.get(
+                "conversational_response_generator"
+            ),
             # Remove hardcoded mappings - let the system use dynamic mappings from retriever
         }
 
@@ -3216,6 +4375,83 @@ def update_conversation_history(state: AgentState, role: str, message: str):
     )
 
 
+# --- Phase 4: Enhanced Utility Functions ---
+
+
+# Domain classification happens during indexing, not during chat
+# This function is not needed for runtime operation
+
+
+def determine_response_type(intent: IntentType) -> str:
+    """Determine response type based on intent"""
+    if intent == IntentType.BLOG_QUERY:
+        return "knowledge_blog"  # Changed from "knowledge_only" to match frontend
+    elif intent in [IntentType.PRODUCT_SEARCH, IntentType.PRODUCT_DETAIL]:
+        return "product_suggestion"  # Changed from "product_only" to match frontend
+    elif intent in [IntentType.HELP, IntentType.CATEGORY_LIST]:
+        return "mixed"  # Changed from "hybrid" to match frontend
+    else:
+        return "mixed"  # Default to mixed for enhanced experience
+
+
+def should_enhance_with_knowledge(intent: IntentType) -> bool:
+    """Determine if response should be enhanced with knowledge content"""
+    # Enhance help/category queries with knowledge content
+    return intent in [IntentType.HELP, IntentType.CATEGORY_LIST]
+
+
+def generate_knowledge_content(user_message: str, retriever=None) -> Optional[str]:
+    """Generate knowledge content for enhancement"""
+    if not retriever:
+        return None
+
+    try:
+        # Retrieve relevant content
+        docs = retriever.retrieve(user_message, k=3)
+
+        if not docs:
+            return None
+
+        # Use the most relevant document
+        best_doc = docs[0]
+        return (
+            best_doc.page_content[:500] + "..."
+            if len(best_doc.page_content) > 500
+            else best_doc.page_content
+        )
+
+    except Exception as e:
+        print(f"Knowledge content generation failed: {e}")
+        return None
+
+
+def enhance_product_response_with_knowledge(
+    response: Dict[str, Any], knowledge_content: str
+) -> Dict[str, Any]:
+    """Enhance product response with knowledge content"""
+
+    try:
+        # Create enhanced response
+        enhanced_response = response.copy()
+        enhanced_response["type"] = "hybrid"
+        enhanced_response["knowledge_content"] = knowledge_content
+        enhanced_response["enhancement_reason"] = (
+            "This response is enhanced with design knowledge to provide better context."
+        )
+
+        # Update message to include knowledge content
+        if "message" in enhanced_response:
+            enhanced_response["message"] = (
+                f"{enhanced_response['message']}\n\n💡 **Design Insight:** {knowledge_content[:200]}..."
+            )
+
+        return enhanced_response
+
+    except Exception as e:
+        print(f"Response enhancement failed: {e}")
+        return response
+
+
 # Global session storage for conversation state
 GLOBAL_SESSION_STATES = {}
 
@@ -3242,3 +4478,822 @@ greeting_keywords = [
 ]
 
 # The intent classifier is now initialized at the top of the file using the modular system
+
+
+def product_detail_handler(slots, retriever, llm, user_query, history=None):
+    """Handle product detail requests with natural language responses."""
+    product = resolve_product(slots, history)
+    if not product:
+        return "I'd be happy to help you find product details! Which specific product are you looking for?"
+
+    details_requested = resolve_details(slots, user_query)
+    docs = retriever.retrieve(product, k=3)
+
+    if not docs:
+        return f"I couldn't find details for {product}. Could you check the spelling or try a different product name?"
+
+    doc = docs[0]
+    available_fields = get_available_fields(doc)
+    details_text = ""
+    fallback_msg = ""
+
+    for detail in details_requested:
+        field = map_detail_to_field(detail, available_fields)
+        if field and field in doc.metadata:
+            value = doc.metadata[field]
+            if value and str(value).lower() not in ["none", "null", ""]:
+                details_text += f"{detail.title()}: {value}\n"
+        else:
+            fallback_msg += f"{detail.title()}: Information not available\n"
+
+    # Build conversation context naturally
+    history_text = ""
+    if history:
+        selected_turns = history[-5:]  # Last 5 turns
+        history_text = "\n".join(
+            f"{turn['role']}: {turn['message']}" for turn in selected_turns
+        )
+
+    # Create natural language prompt with company context for LLM understanding
+    prompt = (
+        f"{COMPANY_CONTEXT}\n\n"
+        f"User asked: '{user_query}'\n"
+        f"Product: {product}\n"
+        f"Available Details:\n{details_text}\n"
+        f"{fallback_msg}\n"
+        f"Recent conversation:\n{history_text}\n"
+        "Please provide a concise, friendly, and informative response about this product. "
+        "Include all available details in a natural, conversational way. "
+        "If some information is missing, only mention what is available. "
+        "Keep the response focused and helpful."
+    )
+    return prompt
+
+
+# --- Response Sanitization to Prevent System Prompt Leakage ---
+def sanitize_response_for_user(response_text: str) -> str:
+    """
+    Sanitize LLM responses to remove any system prompts, internal context, or technical details
+    that should not be shown to users.
+    """
+    if not response_text:
+        return "I'm sorry, I couldn't generate a response. Please try again."
+
+    # Remove any COMPANY_CONTEXT that might have leaked through
+    company_context_phrases = [
+        "Beautiful Homes is a furniture and lighting shop, not a paint store",
+        "Beautiful Homes is a home decor platform, not a paint store",
+        "COMPANY_CONTEXT:",
+        "System Context:",
+        "Internal Context:",
+    ]
+
+    sanitized = response_text
+    for phrase in company_context_phrases:
+        sanitized = sanitized.replace(phrase, "")
+
+    # Remove any markdown formatting that might expose internal structure
+    sanitized = re.sub(r"```.*?```", "", sanitized, flags=re.DOTALL)
+    sanitized = re.sub(r"`.*?`", "", sanitized)
+
+    # Remove any JSON structure that might have leaked
+    sanitized = re.sub(r"\{.*?\}", "", sanitized, flags=re.DOTALL)
+
+    # Clean up extra whitespace and newlines
+    sanitized = re.sub(r"\n\s*\n", "\n\n", sanitized)
+    sanitized = sanitized.strip()
+
+    # If the response is too short after sanitization, provide a fallback
+    if len(sanitized) < 10:
+        return "I'm sorry, I couldn't provide a proper response. Please try rephrasing your question."
+
+    return sanitized
+
+
+def ensure_natural_language_response(response: Union[Dict, str]) -> str:
+    """
+    Ensure the final response is always natural language, never raw JSON or system prompts.
+    """
+    if isinstance(response, dict):
+        # Extract the message from structured responses
+        if "message" in response:
+            return sanitize_response_for_user(response["message"])
+        elif "summary" in response:
+            return sanitize_response_for_user(response["summary"])
+        else:
+            # Convert dict to natural language
+            return sanitize_response_for_user(str(response))
+    elif isinstance(response, str):
+        return sanitize_response_for_user(response)
+    else:
+        return "I'm sorry, I couldn't provide a proper response. Please try again."
+
+
+# --- Conversation Context Management ---
+class ConversationContext:
+    """Manages conversation context and state across multiple turns"""
+
+    def __init__(self):
+        self.current_topic = None
+        self.pending_clarifications = []
+        self.context_slots = {}
+        self.conversation_flow = []
+        self.user_preferences = {}
+        self.last_intent = None
+        self.follow_up_questions = []
+
+    def update_context(self, user_message: str, extracted_slots: dict, intent: str):
+        """Update conversation context based on new information"""
+        # Update current topic
+        if extracted_slots.get("product_type"):
+            self.current_topic = extracted_slots["product_type"]
+
+        # Merge new slots with existing context
+        for key, value in extracted_slots.items():
+            if value:
+                self.context_slots[key] = value
+
+        # Track conversation flow
+        self.conversation_flow.append(
+            {
+                "turn": len(self.conversation_flow) + 1,
+                "user_message": user_message,
+                "intent": intent,
+                "slots": extracted_slots.copy(),
+                "timestamp": datetime.datetime.now().isoformat(),
+            }
+        )
+
+        # Update user preferences based on repeated mentions
+        for key, value in extracted_slots.items():
+            if value:
+                if key not in self.user_preferences:
+                    self.user_preferences[key] = []
+                if value not in self.user_preferences[key]:
+                    self.user_preferences[key].append(value)
+
+        self.last_intent = intent
+
+    def get_context_summary(self) -> str:
+        """Generate a natural language summary of current context"""
+        if not self.context_slots:
+            return "This is a new conversation. I'm ready to help you create your dream space!"
+
+        summary_parts = []
+
+        if self.current_topic:
+            summary_parts.append(f"we're discussing {self.current_topic}")
+
+        if self.context_slots.get("room_type"):
+            summary_parts.append(f"for your {self.context_slots['room_type']}")
+
+        if self.context_slots.get("style"):
+            summary_parts.append(f"in {self.context_slots['style']} style")
+
+        if self.context_slots.get("budget"):
+            summary_parts.append(
+                f"within your budget of {self.context_slots['budget']}"
+            )
+
+        if self.context_slots.get("brand"):
+            summary_parts.append(f"preferring {self.context_slots['brand']} brand")
+
+        return f"Based on our conversation, {', '.join(summary_parts)}."
+
+    def suggest_follow_up_questions(self, missing_slots: list) -> list:
+        """Generate context-aware follow-up questions"""
+        questions = []
+
+        if "product_type" in missing_slots and not self.current_topic:
+            questions.append("What type of product are you looking for today?")
+        elif "product_type" in missing_slots and self.current_topic:
+            questions.append(
+                f"Are you still looking for {self.current_topic}, or something different?"
+            )
+
+        if "room_type" in missing_slots:
+            if self.context_slots.get("product_type"):
+                questions.append(
+                    f"Which room would you like to put this {self.context_slots['product_type']} in?"
+                )
+            else:
+                questions.append("Which room are you planning to decorate?")
+
+        if "style" in missing_slots:
+            if self.context_slots.get("room_type"):
+                questions.append(
+                    f"What style are you going for in your {self.context_slots['room_type']}?"
+                )
+            else:
+                questions.append(
+                    "What style are you looking for? (e.g., modern, traditional, contemporary)"
+                )
+
+        if "budget" in missing_slots:
+            if self.context_slots.get("product_type") and self.context_slots.get(
+                "style"
+            ):
+                questions.append(
+                    f"What's your budget for this {self.context_slots['style']} {self.context_slots['product_type']}?"
+                )
+            else:
+                questions.append("Do you have a budget in mind?")
+
+        return questions
+
+    def get_relevant_history(self, max_turns: int = 3) -> str:
+        """Get relevant conversation history for context"""
+        if len(self.conversation_flow) <= max_turns:
+            return ""
+
+        relevant_turns = self.conversation_flow[-max_turns:]
+        history_parts = []
+
+        for turn in relevant_turns:
+            if turn["slots"]:
+                slot_info = ", ".join(
+                    [f"{k}: {v}" for k, v in turn["slots"].items() if v]
+                )
+                if slot_info:
+                    history_parts.append(f"Turn {turn['turn']}: {slot_info}")
+
+        return "\n".join(history_parts) if history_parts else ""
+
+
+# Global conversation context manager
+conversation_contexts = {}
+
+
+def get_conversation_context(session_id: str) -> ConversationContext:
+    """Get or create conversation context for a session"""
+    if session_id not in conversation_contexts:
+        conversation_contexts[session_id] = ConversationContext()
+    return conversation_contexts[session_id]
+
+
+# --- Personality and Tone Management ---
+class AgentPersonality:
+    """Manages the agent's personality, tone, and conversational style"""
+
+    def __init__(self):
+        self.personality_traits = {
+            "enthusiasm": "high",  # high, medium, low
+            "formality": "medium",  # formal, medium, casual
+            "empathy": "high",  # high, medium, low
+            "humor": "medium",  # high, medium, low
+            "expertise": "high",  # high, medium, low
+        }
+
+        self.tone_variations = {
+            "greeting": [
+                "Hello there! 👋",
+                "Hi! I'm excited to help you today! ✨",
+                "Welcome! I'm here to make your home decor journey amazing! 🏠",
+                "Hey! Ready to find some beautiful pieces for your home? 🌟",
+            ],
+            "enthusiasm": [
+                "That's fantastic!",
+                "Oh, I love that choice!",
+                "Excellent taste!",
+                "That's going to look amazing!",
+                "What a great idea!",
+            ],
+            "encouragement": [
+                "Don't worry, we'll find the perfect match!",
+                "Let me help you discover some wonderful options",
+                "I'm confident we'll find exactly what you need",
+                "This is going to be fun!",
+            ],
+            "appreciation": [
+                "Thank you for sharing that with me",
+                "I really appreciate you being so specific",
+                "That's very helpful information",
+                "Perfect, that gives me a clear picture",
+            ],
+        }
+
+    def get_greeting(self) -> str:
+        """Get a personalized greeting based on personality"""
+        import random
+
+        return random.choice(self.tone_variations["greeting"])
+
+    def add_enthusiasm(self, message: str) -> str:
+        """Add enthusiasm to a message"""
+        if self.personality_traits["enthusiasm"] == "high":
+            import random
+
+            enthusiasm_phrase = random.choice(self.tone_variations["enthusiasm"])
+            return f"{message} {enthusiasm_phrase}"
+        return message
+
+    def add_empathy(self, message: str, context: str = "") -> str:
+        """Add empathetic elements to a message"""
+        if self.personality_traits["empathy"] == "high":
+            empathy_phrases = [
+                "I understand how important this is to you",
+                "I can see why you'd want to get this right",
+                "This is such a personal decision",
+                "I'm here to make this process easier for you",
+            ]
+            import random
+
+            empathy_phrase = random.choice(empathy_phrases)
+            return f"{message} {empathy_phrase}."
+        return message
+
+    def add_expertise(self, message: str, product_type: str = "") -> str:
+        """Add expertise and confidence to a message"""
+        if self.personality_traits["expertise"] == "high" and product_type:
+            expertise_phrases = [
+                f"I have extensive experience with {product_type}",
+                f"I know exactly what to look for in {product_type}",
+                f"I'm confident I can find the perfect {product_type} for you",
+                f"Let me use my expertise to find the best {product_type} options",
+            ]
+            import random
+
+            expertise_phrase = random.choice(expertise_phrases)
+            return f"{message} {expertise_phrase}."
+        return message
+
+    def format_response(self, base_message: str, context: dict = None) -> str:
+        """Format a response with personality elements"""
+        message = base_message
+
+        # Add enthusiasm if appropriate
+        if context and context.get("is_positive"):
+            message = self.add_enthusiasm(message)
+
+        # Add empathy for clarification requests
+        if "clarification" in base_message.lower() or "help" in base_message.lower():
+            message = self.add_empathy(message)
+
+        # Add expertise for product recommendations
+        if context and context.get("product_type"):
+            message = self.add_expertise(message, context["product_type"])
+
+        return message
+
+
+# Global personality manager
+agent_personality = AgentPersonality()
+
+
+# --- Proactive Suggestion System ---
+class ProactiveSuggestionEngine:
+    """Generates proactive suggestions based on conversation context and user behavior"""
+
+    def __init__(self):
+        self.suggestion_templates = {
+            "style_optimization": [
+                "Since you're going for {style} style, you might also like {related_style} pieces that complement it perfectly!",
+                "For a cohesive {style} look, consider adding {accessory_type} in matching tones.",
+                "I notice you prefer {style} - have you considered {trending_style}? It's very popular right now!",
+            ],
+            "budget_optimization": [
+                "With your budget of {budget}, you could get a complete {room_type} set including {additional_items}!",
+                "I can suggest some {budget_range} alternatives that give you the same look for less.",
+                "For {budget}, you might want to consider {material_type} options - they offer great value!",
+            ],
+            "room_coordination": [
+                "Since you're decorating your {room_type}, have you thought about coordinating with your {adjacent_room}?",
+                "For your {room_type}, I'd recommend starting with {primary_item} and then adding {secondary_items}.",
+                "Your {room_type} would look amazing with {complementary_style} accents!",
+            ],
+            "trending_suggestions": [
+                "I'm seeing a lot of interest in {trending_item} lately - would you like to explore that?",
+                "The {current_season} trend is all about {trending_style} - perfect for your {room_type}!",
+                "Have you considered {trending_color}? It's the color of the year and would look stunning in your space!",
+            ],
+        }
+
+    def generate_suggestions(self, context, current_slots: dict) -> list:
+        """Generate context-aware proactive suggestions"""
+        suggestions = []
+
+        # Style optimization suggestions
+        if current_slots.get("style"):
+            style = current_slots["style"]
+            related_styles = self._get_related_styles(style)
+            if related_styles:
+                import random
+
+                template = random.choice(
+                    self.suggestion_templates["style_optimization"]
+                )
+                suggestion = template.format(
+                    style=style,
+                    related_style=related_styles[0],
+                    accessory_type=self._get_accessory_for_style(style),
+                    trending_style=self._get_trending_style(),
+                )
+                suggestions.append(
+                    {
+                        "type": "style_optimization",
+                        "message": suggestion,
+                        "priority": "medium",
+                    }
+                )
+
+        # Budget optimization suggestions
+        if current_slots.get("budget") and current_slots.get("room_type"):
+            budget = current_slots["budget"]
+            room_type = current_slots["room_type"]
+            budget_range = self._categorize_budget(budget)
+
+            template = random.choice(self.suggestion_templates["budget_optimization"])
+            suggestion = template.format(
+                budget=budget,
+                room_type=room_type,
+                additional_items=self._get_additional_items_for_room(room_type),
+                budget_range=budget_range,
+                material_type=self._get_material_for_budget(budget),
+            )
+            suggestions.append(
+                {
+                    "type": "budget_optimization",
+                    "message": suggestion,
+                    "priority": "high",
+                }
+            )
+
+        # Room coordination suggestions
+        if current_slots.get("room_type"):
+            room_type = current_slots["room_type"]
+            adjacent_room = self._get_adjacent_room(room_type)
+
+            template = random.choice(self.suggestion_templates["room_coordination"])
+            suggestion = template.format(
+                room_type=room_type,
+                adjacent_room=adjacent_room,
+                primary_item=self._get_primary_item_for_room(room_type),
+                secondary_items=self._get_secondary_items_for_room(room_type),
+                complementary_style=self._get_complementary_style(
+                    current_slots.get("style", "modern")
+                ),
+            )
+            suggestions.append(
+                {
+                    "type": "room_coordination",
+                    "message": suggestion,
+                    "priority": "medium",
+                }
+            )
+
+        # Trending suggestions
+        trending_item = self._get_trending_item()
+        if trending_item and current_slots.get("room_type"):
+            template = random.choice(self.suggestion_templates["trending_suggestions"])
+            suggestion = template.format(
+                trending_item=trending_item,
+                current_season=self._get_current_season(),
+                trending_style=self._get_trending_style(),
+                room_type=current_slots["room_type"],
+                trending_color=self._get_trending_color(),
+            )
+            suggestions.append(
+                {
+                    "type": "trending_suggestions",
+                    "message": suggestion,
+                    "priority": "low",
+                }
+            )
+
+        return suggestions
+
+    def _get_related_styles(self, style: str) -> list:
+        """Get styles that complement the given style"""
+        style_relationships = {
+            "modern": ["contemporary", "minimalist", "scandinavian"],
+            "traditional": ["classic", "vintage", "heritage"],
+            "rustic": ["country", "farmhouse", "cottage"],
+            "industrial": ["urban", "loft", "warehouse"],
+            "bohemian": ["eclectic", "artistic", "creative"],
+        }
+        return style_relationships.get(style.lower(), [])
+
+    def _get_accessory_for_style(self, style: str) -> str:
+        """Get appropriate accessories for a style"""
+        accessories = {
+            "modern": "geometric cushions",
+            "traditional": "ornate mirrors",
+            "rustic": "natural fiber rugs",
+            "industrial": "metal wall art",
+            "bohemian": "textured throws",
+        }
+        return accessories.get(style.lower(), "decorative accents")
+
+    def _get_trending_style(self) -> str:
+        """Get current trending style"""
+        trending_styles = ["japandi", "grandmillennial", "cottagecore", "dark academia"]
+        import random
+
+        return random.choice(trending_styles)
+
+    def _categorize_budget(self, budget: str) -> str:
+        """Categorize budget into ranges"""
+        budget_lower = budget.lower()
+        if "lakh" in budget_lower or "crore" in budget_lower:
+            return "premium"
+        elif "thousand" in budget_lower:
+            return "mid-range"
+        else:
+            return "budget-friendly"
+
+    def _get_additional_items_for_room(self, room_type: str) -> str:
+        """Get additional items that would complete a room"""
+        room_completions = {
+            "bedroom": "bedside tables and a dresser",
+            "living room": "coffee table and accent chairs",
+            "dining room": "buffet and sideboard",
+            "kitchen": "bar stools and kitchen island",
+            "bathroom": "towel racks and storage units",
+        }
+        return room_completions.get(room_type.lower(), "complementary pieces")
+
+    def _get_material_for_budget(self, budget: str) -> str:
+        """Get appropriate materials for budget range"""
+        budget_lower = budget.lower()
+        if "lakh" in budget_lower or "crore" in budget_lower:
+            return "premium materials like solid wood and genuine leather"
+        elif "thousand" in budget_lower:
+            return "quality materials like engineered wood and faux leather"
+        else:
+            return "durable materials like MDF and fabric"
+
+    def _get_adjacent_room(self, room_type: str) -> str:
+        """Get adjacent room for coordination suggestions"""
+        room_adjacencies = {
+            "bedroom": "bathroom",
+            "living room": "dining room",
+            "kitchen": "dining area",
+            "entry": "living room",
+            "study": "bedroom",
+        }
+        return room_adjacencies.get(room_type.lower(), "adjacent space")
+
+    def _get_primary_item_for_room(self, room_type: str) -> str:
+        """Get primary furniture item for a room"""
+        primary_items = {
+            "bedroom": "bed",
+            "living room": "sofa",
+            "dining room": "dining table",
+            "kitchen": "kitchen cabinets",
+            "study": "desk",
+        }
+        return primary_items.get(room_type.lower(), "main piece")
+
+    def _get_secondary_items_for_room(self, room_type: str) -> str:
+        """Get secondary items for a room"""
+        secondary_items = {
+            "bedroom": "nightstands and storage",
+            "living room": "coffee table and lighting",
+            "dining room": "chairs and storage",
+            "kitchen": "appliances and accessories",
+            "study": "chair and storage",
+        }
+        return secondary_items.get(room_type.lower(), "supporting pieces")
+
+    def _get_complementary_style(self, style: str) -> str:
+        """Get complementary style for coordination"""
+        complementary = {
+            "modern": "minimalist",
+            "traditional": "classic",
+            "rustic": "natural",
+            "industrial": "urban",
+            "bohemian": "eclectic",
+        }
+        return complementary.get(style.lower(), "complementary")
+
+    def _get_trending_item(self) -> str:
+        """Get current trending item"""
+        trending_items = [
+            "accent chairs",
+            "wall mirrors",
+            "table lamps",
+            "throw pillows",
+            "area rugs",
+        ]
+        import random
+
+        return random.choice(trending_items)
+
+    def _get_current_season(self) -> str:
+        """Get current season for seasonal suggestions"""
+        import datetime
+
+        month = datetime.datetime.now().month
+        if month in [12, 1, 2]:
+            return "winter"
+        elif month in [3, 4, 5]:
+            return "spring"
+        elif month in [6, 7, 8]:
+            return "summer"
+        else:
+            return "autumn"
+
+    def _get_trending_color(self) -> str:
+        """Get current trending color"""
+        trending_colors = [
+            "sage green",
+            "terracotta",
+            "navy blue",
+            "warm beige",
+            "dusty rose",
+        ]
+        import random
+
+        return random.choice(trending_colors)
+
+
+# Global proactive suggestion engine
+proactive_suggestions = ProactiveSuggestionEngine()
+
+
+# --- Conversation Recovery System ---
+class ConversationRecovery:
+    """Handles conversation recovery from misunderstandings and errors"""
+
+    def __init__(self):
+        self.recovery_strategies = {
+            "misunderstanding": [
+                "I think I might have misunderstood. Let me clarify: {clarification}",
+                "Let me make sure I got that right: {clarification}",
+                "I want to make sure I understand correctly: {clarification}",
+                "Could you help me understand better: {clarification}",
+            ],
+            "error": [
+                "I'm having trouble with that request. Let me try a different approach.",
+                "Something went wrong on my end. Let me start fresh with your request.",
+                "I'm not quite sure how to help with that. Could you rephrase it?",
+                "Let me take a step back and understand what you need.",
+            ],
+            "confusion": [
+                "I'm a bit confused. Let me break this down: {breakdown}",
+                "I want to make sure I'm on the right track: {breakdown}",
+                "Let me summarize what I think you're asking for: {breakdown}",
+                "I need to clarify a few things: {breakdown}",
+            ],
+        }
+
+        self.fallback_responses = [
+            "I'm here to help you find the perfect home decor items. Could you tell me what you're looking for?",
+            "Let's start fresh! What type of product are you interested in today?",
+            "I'd love to help you discover some beautiful pieces. What's on your mind?",
+            "Let me help you find exactly what you need. What are you looking for?",
+        ]
+
+    def detect_misunderstanding(
+        self, user_message: str, current_slots: dict, intent: str
+    ) -> dict:
+        """Detect potential misunderstandings in the conversation"""
+        issues = {}
+
+        # Check for contradictory information
+        if (
+            current_slots.get("style")
+            and current_slots.get("style") in user_message.lower()
+        ):
+            if "actually" in user_message.lower() or "change" in user_message.lower():
+                issues["style_change"] = (
+                    "User seems to want to change the style preference"
+                )
+
+        # Check for unclear references
+        if any(
+            word in user_message.lower() for word in ["this", "that", "it", "the one"]
+        ):
+            if not current_slots.get("product_type"):
+                issues["unclear_reference"] = "User is referring to something unclear"
+
+        # Check for budget conflicts
+        if current_slots.get("budget") and "expensive" in user_message.lower():
+            issues["budget_conflict"] = "User seems concerned about price"
+
+        # Check for room conflicts
+        if current_slots.get("room_type") and any(
+            room in user_message.lower()
+            for room in ["bedroom", "living", "kitchen", "bathroom"]
+        ):
+            if current_slots["room_type"] not in user_message.lower():
+                issues["room_change"] = "User seems to want to change the room"
+
+        return issues
+
+    def generate_recovery_response(self, issue_type: str, context: dict = None) -> str:
+        """Generate appropriate recovery response"""
+        import random
+
+        if issue_type == "misunderstanding":
+            template = random.choice(self.recovery_strategies["misunderstanding"])
+            clarification = context.get("clarification", "what you're looking for")
+            return template.format(clarification=clarification)
+
+        elif issue_type == "error":
+            return random.choice(self.recovery_strategies["error"])
+
+        elif issue_type == "confusion":
+            template = random.choice(self.recovery_strategies["confusion"])
+            breakdown = context.get("breakdown", "your requirements")
+            return template.format(breakdown=breakdown)
+
+        else:
+            return random.choice(self.fallback_responses)
+
+    def suggest_alternatives(self, user_message: str, current_slots: dict) -> list:
+        """Suggest alternative interpretations of user input"""
+        alternatives = []
+
+        # Check for similar product types
+        if current_slots.get("product_type"):
+            product = current_slots["product_type"].lower()
+            similar_products = self._get_similar_products(product)
+            if similar_products:
+                alternatives.append(
+                    f"Did you mean {similar_products[0]} instead of {product}?"
+                )
+
+        # Check for style variations
+        if current_slots.get("style"):
+            style = current_slots["style"].lower()
+            similar_styles = self._get_similar_styles(style)
+            if similar_styles:
+                alternatives.append(f"Perhaps you meant {similar_styles[0]} style?")
+
+        # Check for room variations
+        if current_slots.get("room_type"):
+            room = current_slots["room_type"].lower()
+            similar_rooms = self._get_similar_rooms(room)
+            if similar_rooms:
+                alternatives.append(f"Did you mean {similar_rooms[0]}?")
+
+        return alternatives
+
+    def _get_similar_products(self, product: str) -> list:
+        """Get similar product types"""
+        product_similarities = {
+            "sofa": ["couch", "settee", "divan"],
+            "chair": ["armchair", "dining chair", "accent chair"],
+            "table": ["desk", "console", "side table"],
+            "bed": ["bed frame", "bedstead", "mattress"],
+            "wardrobe": ["closet", "almirah", "storage cabinet"],
+            "light": ["lamp", "chandelier", "bulb"],
+            "curtain": ["drape", "blind", "shade"],
+            "rug": ["carpet", "mat", "runner"],
+        }
+        return product_similarities.get(product, [])
+
+    def _get_similar_styles(self, style: str) -> list:
+        """Get similar style types"""
+        style_similarities = {
+            "modern": ["contemporary", "minimalist"],
+            "traditional": ["classic", "vintage"],
+            "rustic": ["country", "farmhouse"],
+            "industrial": ["urban", "loft"],
+            "bohemian": ["eclectic", "artistic"],
+        }
+        return style_similarities.get(style, [])
+
+    def _get_similar_rooms(self, room: str) -> list:
+        """Get similar room types"""
+        room_similarities = {
+            "bedroom": ["master bedroom", "guest room"],
+            "living room": ["lounge", "family room"],
+            "kitchen": ["cooking area", "kitchenette"],
+            "bathroom": ["washroom", "powder room"],
+            "study": ["office", "home office"],
+        }
+        return room_similarities.get(room, [])
+
+    def handle_recovery(
+        self, state: AgentState, issue_type: str, context: dict = None
+    ) -> AgentState:
+        """Handle conversation recovery by updating the state"""
+        recovery_message = self.generate_recovery_response(issue_type, context)
+
+        # Add recovery context to the state
+        state["recovery_context"] = {
+            "issue_type": issue_type,
+            "recovery_message": recovery_message,
+            "timestamp": datetime.datetime.now().isoformat(),
+        }
+
+        # Update the response
+        if "llm_response" in state and isinstance(state["llm_response"], dict):
+            state["llm_response"]["message"] = recovery_message
+            state["llm_response"]["type"] = "recovery"
+        else:
+            state["llm_response"] = {"type": "recovery", "message": recovery_message}
+
+        return state
+
+
+# Global conversation recovery system
+conversation_recovery = ConversationRecovery()
+
+# Global agent personality manager
+agent_personality = AgentPersonality()
+
+# Global proactive suggestion engine
+proactive_suggestions = ProactiveSuggestionEngine()
