@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Send, Bot } from "lucide-react";
+import { v4 as uuidv4 } from "uuid";
 import ChatMessage from "./components/ChatMessage";
 import AnimatedTextarea from "./components/AnimatedTextarea";
 import TypingIndicator from "./components/TypingIndicator";
@@ -17,6 +18,11 @@ interface Product {
   featuredImg?: string;
   discounted_price?: string;
   discount_percentage?: string;
+  // Add metadata field for backend data
+  metadata?: {
+    product_image?: string;
+    [key: string]: any;
+  };
 }
 
 interface ProductResponseData {
@@ -75,11 +81,24 @@ interface Message {
 
 function App() {
   const { isDark, toggleTheme, mounted } = useDarkMode();
+
+  // Generate a unique session ID for this conversation
+  const [sessionId] = useState(() => {
+    // Check if we have a stored session ID
+    const stored = localStorage.getItem("chat_session_id");
+    if (stored) return stored;
+
+    // Generate new session ID using uuid for better uniqueness
+    const newSessionId = `session_${uuidv4()}`;
+    localStorage.setItem("chat_session_id", newSessionId);
+    return newSessionId;
+  });
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "1",
       content:
-        "Hey there! 👋 I'm your home design buddy who's here to help you create the space of your dreams. Whether you're planning a complete makeover or just looking for some inspiration, I've got your back! What's on your mind today?",
+        "Hello! I'm your intelligent home decor assistant. I can help you discover beautiful fabrics, rugs, sofas, curtains, and furniture pieces. What would you like to explore today?",
       sender: "ai",
       timestamp: new Date(),
     },
@@ -87,11 +106,57 @@ function App() {
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
+
+  // New state for product selection management
+  const [selectedProducts, setSelectedProducts] = useState<any[]>([]);
+  const [currentProductView, setCurrentProductView] = useState<
+    "search" | "selection" | "details"
+  >("search");
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
+
+  const resetSession = () => {
+    const newSessionId = `session_${uuidv4()}`;
+    localStorage.setItem("chat_session_id", newSessionId);
+    window.location.reload(); // Simple way to reset the session
+  };
+
+  // Handle product selection from any component
+  const handleProductSelection = useCallback(
+    (product: any, selected: boolean) => {
+      setSelectedProducts((prev) => {
+        if (selected) {
+          // Add product if not already selected
+          if (!prev.some((p) => p.product_id === product.product_id)) {
+            return [...prev, product];
+          }
+        } else {
+          // Remove product if selected
+          return prev.filter((p) => p.product_id !== product.product_id);
+        }
+        return prev;
+      });
+    },
+    []
+  );
+
+  // Handle switching between different product views
+  const handleProductViewChange = useCallback(
+    (view: "search" | "selection" | "details") => {
+      setCurrentProductView(view);
+    },
+    []
+  );
+
+  // Clear all selected products
+  const handleClearProductSelection = useCallback(() => {
+    setSelectedProducts([]);
+    setCurrentProductView("search");
+  }, []);
 
   useEffect(() => {
     scrollToBottom();
@@ -112,14 +177,15 @@ function App() {
     setIsLoading(true);
 
     try {
-      const response = await fetch("/chat", {
+      console.log(`[SESSION] Using session ID: ${sessionId}`);
+      const response = await fetch("http://172.190.231.147:8001/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
           message: userMessage.content,
-          session_id: "default",
+          session_id: sessionId,
         }),
       });
 
@@ -128,69 +194,89 @@ function App() {
       }
 
       const data = await response.json();
+      console.log("Backend response:", data); // Debug log
 
-      // Handle the new response format from backend
-      let parsedContent:
-        | string
-        | ProductResponseData
-        | CategoryNotFoundData
-        | BudgetConstraintData
-        | CategoryListData
-        | TextResponseData
-        | string[];
+      // Parse the response based on the new backend structure
+      let parsedContent: any;
 
-      if (
-        data.type === "product_suggestion" &&
-        typeof data.response === "object"
-      ) {
-        parsedContent = data.response as ProductResponseData;
-      } else if (
-        data.type === "category_not_found" &&
-        typeof data.response === "object"
-      ) {
-        parsedContent = data.response as CategoryNotFoundData;
-      } else if (
-        data.type === "budget_constraint" &&
-        typeof data.response === "object"
-      ) {
-        parsedContent = data.response as BudgetConstraintData;
-      } else if (
-        data.type === "category_list" &&
-        typeof data.response === "object" &&
-        data.response.categories
-      ) {
-        parsedContent = data.response.categories as string[];
-      } else if (data.type === "category_list" && data.categories) {
-        parsedContent = data.categories as string[];
-      } else if (
-        data.type === "clarification" &&
-        typeof data.response === "object" &&
-        data.response.message
-      ) {
-        parsedContent = data.response.message;
-      } else if (
-        data.type === "greeting" &&
-        typeof data.response === "object"
-      ) {
-        parsedContent = data.response.message;
-      } else if (
-        data.type === "text" &&
-        typeof data.response === "object" &&
-        data.response.message
-      ) {
-        parsedContent = data.response as any; // Pass the entire object for text responses
-      } else if (data.type === "error") {
-        // Handle error type from backend
-        if (typeof data.response === "object" && data.response.message) {
+      // Check if this is the new response contract structure (has response_type)
+      if (data.response_type) {
+        console.log(
+          "Processing new response contract structure:",
+          data.response_type
+        );
+
+        // For the new structure, pass the entire response object
+        parsedContent = data;
+      } else if (data.type && data.response) {
+        // Handle legacy structure for backward compatibility
+        console.log("Processing legacy structure:", data.type);
+
+        if (
+          data.type === "product_suggestion" &&
+          typeof data.response === "object"
+        ) {
+          console.log("Processing product_suggestion");
+          parsedContent = data.response as ProductResponseData;
+        } else if (
+          data.type === "category_not_found" &&
+          typeof data.response === "object"
+        ) {
+          console.log("Processing category_not_found");
+          parsedContent = data.response as CategoryNotFoundData;
+        } else if (
+          data.type === "budget_constraint" &&
+          typeof data.response === "object"
+        ) {
+          console.log("Processing budget_constraint");
+          parsedContent = data.response as BudgetConstraintData;
+        } else if (
+          data.type === "category_list" &&
+          typeof data.response === "object" &&
+          data.response.categories
+        ) {
+          console.log("Processing category_list");
+          parsedContent = data.response.categories as string[];
+        } else if (
+          data.type === "clarification" &&
+          typeof data.response === "object" &&
+          data.response.message
+        ) {
+          console.log("Processing clarification");
           parsedContent = data.response.message;
-        } else if (typeof data.response === "string") {
-          parsedContent = data.response;
+        } else if (
+          data.type === "greeting" &&
+          typeof data.response === "object"
+        ) {
+          console.log("Processing greeting");
+          parsedContent = data.response.message;
+        } else if (
+          data.type === "text" &&
+          typeof data.response === "object" &&
+          data.response.message
+        ) {
+          console.log("Processing text response");
+          parsedContent = data.response as any; // Pass the entire object for text responses
+        } else if (data.type === "error") {
+          // Handle error type from backend
+          if (typeof data.response === "object" && data.response.message) {
+            parsedContent = data.response.message;
+          } else if (typeof data.response === "string") {
+            parsedContent = data.response;
+          } else {
+            parsedContent = "An unknown error occurred.";
+          }
         } else {
-          parsedContent = "An unknown error occurred.";
+          console.log("Processing as string response");
+          parsedContent = data.response as string;
         }
       } else {
-        parsedContent = data.response as string;
+        // Fallback for unknown structure
+        console.log("Unknown response structure, processing as string");
+        parsedContent = data as string;
       }
+
+      console.log("Final parsed content:", parsedContent);
 
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -198,7 +284,9 @@ function App() {
         sender: "ai",
         timestamp: new Date(),
         userQuery:
-          (data.type === "product_suggestion" ||
+          (data.response_type === "product_suggestion" ||
+            data.response_type === "budget_constraint" ||
+            data.type === "product_suggestion" ||
             data.type === "budget_constraint") &&
           typeof userMessage.content === "string"
             ? userMessage.content
@@ -231,25 +319,6 @@ function App() {
   // Handle category click
   const handleCategoryClick = (category: string) => {
     setInputValue(category);
-  };
-
-  // Handle action click from knowledge blog responses
-  const handleActionClick = (action: string) => {
-    console.log("Action clicked:", action);
-    // You can implement specific actions here, like:
-    // - Opening a new chat with the action as context
-    // - Navigating to a specific page
-    // - Triggering a specific workflow
-    setInputValue(action);
-  };
-
-  // Handle follow-up question click from knowledge blog responses
-  const handleFollowUpClick = (question: string) => {
-    console.log("Follow-up question clicked:", question);
-    // Set the follow-up question as the new input
-    setInputValue(question);
-    // Optionally, you can auto-send the question
-    // handleSendMessage();
   };
 
   // Test function to simulate product response
@@ -380,9 +449,10 @@ function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col relative overflow-hidden ${
+      className={`flex flex-col relative overflow-hidden mobile-full-height ${
         isDark ? "dark" : ""
       }`}
+      style={{ height: "calc(100vh - 20px)" }}
     >
       {/* Background Elements */}
       <div className="absolute  pointer-events-none" />
@@ -394,7 +464,7 @@ function App() {
         transition={{ duration: 0.6, ease: "easeOut" }}
         className="bg-white/70 dark:bg-gray-800/70 backdrop-blur-xl border-b border-white/20 dark:border-gray-700/20 shadow-sm relative z-10"
       >
-        <div className="container mx-auto px-4 py-3 sm:py-4 flex items-center justify-between">
+        <div className="container mx-auto px-4 py-2 sm:py-3 md:py-4 flex items-center justify-between">
           <div className="flex items-center space-x-2 sm:space-x-3">
             <img
               src={logoImageMain}
@@ -424,13 +494,13 @@ function App() {
       </motion.header>
 
       {/* Chat Container */}
-      <div className="container mx-auto px-4 sm:px-4 pt-4 pb-0">
-        <div className="bg-white dark:bg-gray-900 h-[500px] sm:h-[600px] flex flex-col relative overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg">
+      <div className="container mx-auto px-4 sm:px-4 pt-2 sm:pt-4 pb-0 max-w-[1200px] min-w-[375px] flex-1 flex flex-col min-h-0">
+        <div className="bg-white dark:bg-gray-900 flex-1 flex flex-col relative overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg min-h-0">
           {/* Chat container background */}
           <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-white/10 to-white/5 dark:from-gray-800/20 dark:via-gray-800/10 dark:to-gray-800/5 pointer-events-none" />
 
           {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6 relative min-h-0">
+          <div className="flex-1 overflow-y-auto p-2 sm:p-3 md:p-6 space-y-3 sm:space-y-4 md:space-y-6 relative min-h-0 flex flex-col">
             {/* Welcome Section */}
             <motion.div
               initial={{ opacity: 0 }}
@@ -449,8 +519,8 @@ function App() {
                   Welcome to Beautiful Homes AI
                 </h3>
                 <p className="text-xs sm:text-sm text-left text-gray-600 dark:text-gray-300 fade-up fade-up-delay-3 font-biorhyme">
-                  Let's chat about your dream space! I'm here to share ideas,
-                  tips, and inspiration for your home.
+                  Ask me about home decor, furniture, materials, or get product
+                  recommendations!
                 </p>
               </div>
             </motion.div>
@@ -461,8 +531,9 @@ function App() {
                   key={message.id}
                   message={message}
                   onCategoryClick={handleCategoryClick}
-                  onActionClick={handleActionClick}
-                  onFollowUpClick={handleFollowUpClick}
+                  onProductSelect={handleProductSelection}
+                  selectedProducts={selectedProducts}
+                  onProductViewChange={handleProductViewChange}
                 />
               ))}
             </AnimatePresence>
@@ -501,7 +572,7 @@ function App() {
 
           {/* Input Area */}
           <motion.div
-            className="p-3 sm:p-6 border-t border-white/30 dark:border-gray-600/30 bg-white/20 dark:bg-gray-800/20 backdrop-blur-sm relative"
+            className="p-2 sm:p-3 md:p-4 border-t border-white/30 dark:border-gray-600/30 bg-white/20 dark:bg-gray-800/20 backdrop-blur-sm relative flex-shrink-0 mobile-input-area"
             animate={{
               backgroundColor: isInputFocused
                 ? isDark
@@ -513,7 +584,8 @@ function App() {
             }}
             transition={{ duration: 0.3 }}
           >
-            <div className="flex flex-col sm:flex-row sm:items-center space-y-3 sm:space-y-0 sm:space-x-4">
+            <div className="flex flex-col space-y-1">
+              {/* Integrated Textarea with Button */}
               <div className="flex-1">
                 <AnimatedTextarea
                   value={inputValue}
@@ -521,99 +593,21 @@ function App() {
                   onKeyPress={handleKeyPress}
                   onFocus={() => setIsInputFocused(true)}
                   onBlur={() => setIsInputFocused(false)}
-                  placeholder="✨ What's your dream space like? Tell me about your style, budget, or any specific ideas you have in mind!"
+                  placeholder="✨ Tell me about your dream room... What's your style, budget, and vibe?"
+                  placeholderMobile="✨ Tell me about your dream room..."
                   isLoading={isLoading}
                   disabled={isLoading}
+                  onSend={handleSendMessage}
+                  canSend={inputValue.trim().length > 0}
                 />
               </div>
-            </div>
 
-            <div className="flex sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 justify-between items-center">
-              <div className="text-xs text-gray-500 dark:text-gray-400 font-medium">
-                Press Enter to send, Shift+Enter for new line
+              {/* Help text - centered and compact */}
+              <div className="text-center">
+                <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                  Press Enter to send, Shift+Enter for new line
+                </p>
               </div>
-              <div className="flex items-center justify-end space-x-2">
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={handleSendMessage}
-                  disabled={!inputValue.trim() || isLoading}
-                  className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-300 shadow-lg ${
-                    inputValue.trim() && !isLoading
-                      ? "bg-gradient-to-br from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white shadow-xl hover:shadow-2xl"
-                      : "bg-gray-200/80 dark:bg-gray-600/80 text-gray-400 dark:text-gray-500 cursor-not-allowed backdrop-blur-sm"
-                  }`}
-                >
-                  {isLoading ? (
-                    <motion.div
-                      className="w-4 h-4 sm:w-5 sm:h-5 border-2 border-white border-t-transparent rounded-full"
-                      animate={{ rotate: 360 }}
-                      transition={{
-                        duration: 1,
-                        repeat: Infinity,
-                        ease: "linear",
-                      }}
-                    />
-                  ) : (
-                    <Send className="w-4 h-4 sm:w-5 sm:h-5" />
-                  )}
-                </motion.button>
-              </div>
-
-              {/* <div className="flex flex-wrap gap-2">
-                <motion.button
-                  onClick={handleLoadingButton}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  disabled={isLoading}
-                  className={`text-xs px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl transition-all duration-200 backdrop-blur-sm border font-medium shadow-sm ${
-                    isLoading
-                      ? "bg-gradient-to-r from-pink-500 to-orange-500 text-white border-pink-400/50 cursor-not-allowed"
-                      : "bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white border-blue-400/50 hover:shadow-lg"
-                  }`}
-                >
-                  {isLoading ? (
-                    <div className="flex items-center space-x-1">
-                      <motion.div
-                        className="w-3 h-3 border border-white border-t-transparent rounded-full"
-                        animate={{ rotate: 360 }}
-                        transition={{
-                          duration: 1,
-                          repeat: Infinity,
-                          ease: "linear",
-                        }}
-                      />
-                      <span>Loading...</span>
-                    </div>
-                  ) : (
-                    "Test Loading Effect"
-                  )}
-                </motion.button>
-                <motion.button
-                  onClick={handleTestProductResponse}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="text-xs bg-white/60 dark:bg-gray-700/60 hover:bg-white/80 dark:hover:bg-gray-700/80 text-gray-600 dark:text-gray-300 px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl transition-all duration-200 backdrop-blur-sm border border-white/50 dark:border-gray-600/50 font-medium shadow-sm"
-                >
-                  Test Products
-                </motion.button>
-                <motion.button
-                  onClick={handleTestCategoryNotFound}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="text-xs bg-white/60 dark:bg-gray-700/60 hover:bg-white/80 dark:hover:bg-gray-700/80 text-gray-600 dark:text-gray-300 px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl transition-all duration-200 backdrop-blur-sm border border-white/50 dark:border-gray-600/50 font-medium shadow-sm"
-                >
-                  Test Category Not Found
-                </motion.button>
-                <motion.button
-                  onClick={handleTestBudgetConstraint}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="text-xs bg-white/60 dark:bg-gray-700/60 hover:bg-white/80 dark:hover:bg-gray-700/80 text-gray-600 dark:text-gray-300 px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl transition-all duration-200 backdrop-blur-sm border border-white/50 dark:border-gray-600/50 font-medium shadow-sm"
-                >
-                  Test Budget Constraint
-                </motion.button>
-              </div> */}
             </div>
           </motion.div>
         </div>

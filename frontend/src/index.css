@@ -4,8 +4,8 @@
 
 /* Custom Fonts from Assets */
 @font-face {
-  font-family: 'Biorhyme';
-  src: url('./assets/fonts/biorhyme-regular.woff2') format('woff2');
+  font-family: "Biorhyme";
+  src: url("./assets/fonts/biorhyme-regular.woff2") format("woff2");
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -13,87 +13,87 @@
 
 /* Lato Font Family from Assets */
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-Thin.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-Thin.ttf") format("truetype");
   font-weight: 100;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-Light.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-Light.ttf") format("truetype");
   font-weight: 300;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-Regular.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-Bold.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-Bold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-Black.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-Black.ttf") format("truetype");
   font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-ThinItalic.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-ThinItalic.ttf") format("truetype");
   font-weight: 100;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-LightItalic.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-LightItalic.ttf") format("truetype");
   font-weight: 300;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-Italic.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-Italic.ttf") format("truetype");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-BoldItalic.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-BoldItalic.ttf") format("truetype");
   font-weight: 700;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Lato';
-  src: url('./assets/fonts/Lato-BlackItalic.ttf') format('truetype');
+  font-family: "Lato";
+  src: url("./assets/fonts/Lato-BlackItalic.ttf") format("truetype");
   font-weight: 900;
   font-style: italic;
   font-display: swap;
 }
 
 .font-biorhyme {
-  font-family: 'Biorhyme', serif !important;
+  font-family: "Biorhyme", serif !important;
 }
 
 @layer base {
@@ -103,7 +103,7 @@
 
   body {
     margin: 0;
-    font-family: 'Lato', -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto",
+    font-family: "Lato", -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto",
       "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans",
       "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -193,36 +193,53 @@
   /* Dark mode textarea enhancements */
   .dark .textarea-gradient {
     @apply bg-gray-800/90 border-gray-600 text-gray-100;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3),
+      0 2px 4px -1px rgba(0, 0, 0, 0.2);
   }
 
   .dark .textarea-gradient:focus {
     @apply bg-gray-800/95;
-    box-shadow: 0 10px 15px -3px rgba(147, 51, 234, 0.2), 0 4px 6px -2px rgba(147, 51, 234, 0.1);
+    box-shadow: 0 10px 15px -3px rgba(147, 51, 234, 0.2),
+      0 4px 6px -2px rgba(147, 51, 234, 0.1);
   }
 
   /* Enhanced textarea with animated gradient background */
   .textarea-gradient {
     @apply relative w-full p-4 pr-20 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200 bg-white/90 backdrop-blur-sm;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1),
+      0 2px 4px -1px rgba(0, 0, 0, 0.06);
   }
 
   .textarea-gradient:focus {
     @apply bg-white/95;
-    box-shadow: 0 10px 15px -3px rgba(147, 51, 234, 0.1), 0 4px 6px -2px rgba(147, 51, 234, 0.05);
+    box-shadow: 0 10px 15px -3px rgba(147, 51, 234, 0.1),
+      0 4px 6px -2px rgba(147, 51, 234, 0.05);
   }
 
   /* Gradient border animation */
   .gradient-border {
-    background: linear-gradient(90deg, #9333ea 0%, #f97316 25%, #eab308 50%, #10b981 75%, #9333ea 100%);
+    background: linear-gradient(
+      90deg,
+      #9333ea 0%,
+      #f97316 25%,
+      #eab308 50%,
+      #10b981 75%,
+      #9333ea 100%
+    );
     background-size: 200% 100%;
     animation: gradient-shift 3s ease infinite;
   }
-  
+
   @keyframes gradient-shift {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
+    0% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+    100% {
+      background-position: 0% 50%;
+    }
   }
 
   .animate-gradient-shift {
@@ -240,12 +257,24 @@
     animation: fadeUp 0.6s ease-out forwards;
   }
 
-  .fade-up-delay-1 { animation-delay: 0.1s; }
-  .fade-up-delay-2 { animation-delay: 0.2s; }
-  .fade-up-delay-3 { animation-delay: 0.3s; }
-  .fade-up-delay-4 { animation-delay: 0.4s; }
-  .fade-up-delay-5 { animation-delay: 0.5s; }
-  .fade-up-delay-6 { animation-delay: 0.6s; }
+  .fade-up-delay-1 {
+    animation-delay: 0.1s;
+  }
+  .fade-up-delay-2 {
+    animation-delay: 0.2s;
+  }
+  .fade-up-delay-3 {
+    animation-delay: 0.3s;
+  }
+  .fade-up-delay-4 {
+    animation-delay: 0.4s;
+  }
+  .fade-up-delay-5 {
+    animation-delay: 0.5s;
+  }
+  .fade-up-delay-6 {
+    animation-delay: 0.6s;
+  }
 
   @keyframes fadeUp {
     from {
@@ -309,7 +338,6 @@
   );
 }
 
-
 /* Smooth transitions for interactive elements */
 button,
 a,
@@ -361,6 +389,15 @@ button:active {
 .chat-message-container {
   min-height: 0;
   contain: layout style paint;
+  max-width: 100%;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Ensure chat messages don't break layout */
+.chat-message-container > * {
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* Chat transitions */
@@ -396,4 +433,83 @@ button:active {
   backface-visibility: hidden;
 }
 
- 
+/* Mobile viewport height handling */
+@supports (-webkit-touch-callout: none) {
+  /* iOS Safari */
+  .h-screen {
+    height: -webkit-fill-available;
+  }
+}
+
+/* Ensure full height on mobile */
+@media (max-width: 768px) {
+  .h-screen {
+    height: calc(100vh - 20px);
+    height: calc(100dvh - 20px);
+    min-height: calc(100vh - 20px);
+    min-height: calc(100dvh - 20px);
+    /* Handle safe area insets for devices with notches */
+    height: calc(
+      100vh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+    height: calc(
+      100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+  }
+
+  /* Prevent content from being cut off by mobile browser UI */
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* Ensure the root element takes full height */
+  #root {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* Handle mobile browser address bar behavior */
+  html {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  /* Mobile full height utility class */
+  .mobile-full-height {
+    height: calc(100vh - 20px);
+    height: calc(100dvh - 20px);
+    min-height: calc(100vh - 20px);
+    min-height: calc(100dvh - 20px);
+  }
+
+  /* Ensure chat messages container can scroll properly */
+  .overflow-y-auto {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Mobile input area optimizations */
+  .mobile-input-area {
+    padding: 0.5rem;
+  }
+
+  .mobile-input-area .text-xs {
+    font-size: 0.625rem;
+    line-height: 0.75rem;
+  }
+}
+
+/* Responsive input area adjustments */
+@media (max-width: 640px) {
+  .mobile-input-area {
+    padding: 0.375rem;
+  }
+
+  .mobile-input-area .text-xs {
+    font-size: 0.5rem;
+    line-height: 0.625rem;
+  }
+}

@@ -1,0 +1,709 @@
+2025-08-29 17:07:01,968 - openai._base_client - INFO - Retrying request to /chat/completions in 0.478611 seconds
+2025-08-29 17:07:04,922 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-08-29 17:07:04,942 - QwenInteractionLogger - INFO - Interaction logged: greeting (confidence: 1.00)
+2025-08-29 17:12:55,579 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-08-29 17:12:55,601 - QwenInteractionLogger - INFO - Interaction logged: greeting (confidence: 1.00)
+2025-08-29 17:13:06,465 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-08-29 17:13:06,478 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'rugs area rugs decorative rugs floor rugs carpets' with intent: 'product_search'
+2025-08-29 17:13:06,481 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'rugs', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-08-29 17:13:06,481 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'product_search' -> Retrieval intent 'product_search'
+2025-08-29 17:13:06,483 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'product_search' -> 'product_search'
+2025-08-29 17:13:06,483 - EnhancedRetriever - INFO - Intent-driven retrieval for: product_search
+2025-08-29 17:13:07,858 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-29 17:13:07,889 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=5 docs
+2025-08-29 17:13:07,889 - EnhancedRetriever - INFO - Retrieved 5 products using intent-aware search
+2025-08-29 17:13:09,446 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-29 17:13:09,467 - EnhancedRetriever - INFO - Retrieved 2 blogs using intent-aware search
+2025-08-29 17:13:09,467 - EnhancedRetriever - INFO - Product-first retrieval: 5 products, 2 blogs
+2025-08-29 17:13:09,467 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 2 blogs, 5 products
+2025-08-29 17:13:09,467 - QwenInteractionLogger - INFO - Interaction logged: product_search (confidence: 0.90)
+2025-08-29 17:13:09,467 - ContextManager - INFO - [CONTEXT] Set 5 displayed products
+2025-08-29 17:20:22,982 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-08-29 17:20:22,982 - ContextManager - INFO - [CONTEXT] Cleared selected product
+2025-08-29 17:20:22,982 - ContextManager - INFO - [CONTEXT] Cleared displayed products
+2025-08-29 17:20:22,996 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage room ideas teen bedroom decor rugs for teenage room teen room styling youth bedroom design' with intent: 'design_advice'
+2025-08-29 17:20:22,997 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage room', 'product_type': 'rugs', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-08-29 17:20:22,998 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-08-29 17:20:22,998 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-08-29 17:20:22,999 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-08-29 17:20:24,010 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-29 17:20:24,013 - EnhancedRetriever - INFO - Retrieved 8 blogs using intent-aware search
+2025-08-29 17:20:25,727 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-29 17:20:25,774 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-08-29 17:20:25,775 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-08-29 17:20:25,777 - EnhancedRetriever - INFO - Blog-first retrieval: 8 blogs, 2 products
+2025-08-29 17:20:25,777 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 8 blogs, 2 products
+2025-08-29 17:20:30,513 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-08-29 17:20:30,536 - QwenInteractionLogger - INFO - Interaction logged: design_advice (confidence: 0.90)
+2025-09-11 19:20:13,747 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:20:14,215 - openai._base_client - INFO - Retrying request to /embeddings in 0.426173 seconds
+2025-09-11 19:20:16,135 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:20:16,142 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:20:16,169 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:20:16,651 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:20:16,682 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:20:16,862 - langchain_community.vectorstores.faiss - WARNING - `embedding_function` is expected to be an Embeddings object, support for passing in a function will soon be removed.
+2025-09-11 19:20:17,055 - langchain_community.vectorstores.faiss - WARNING - `embedding_function` is expected to be an Embeddings object, support for passing in a function will soon be removed.
+2025-09-11 19:20:21,041 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:20:21,081 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen boy bedroom ideas decorating tips for boys room youth room design suggestions boys bedroom styles' with intent: 'design_advice'
+2025-09-11 19:20:21,081 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:20:21,082 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:20:21,082 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:20:21,082 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:20:21,082 - EnhancedRetriever - INFO - Retrieved 0 blogs using intent-aware search
+2025-09-11 19:20:21,082 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=0 docs
+2025-09-11 19:20:21,082 - EnhancedRetriever - INFO - Retrieved 0 products using intent-aware search
+2025-09-11 19:20:21,087 - EnhancedRetriever - INFO - Blog-first retrieval: 0 blogs, 0 products
+2025-09-11 19:20:21,088 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 0 blogs, 0 products
+2025-09-11 19:20:21,090 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen boy bedroom ideas decorating tips for boys room youth room design suggestions boys bedroom styles' with intent: 'design_advice'
+2025-09-11 19:20:21,090 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:20:21,091 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:20:21,092 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:20:21,094 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:20:21,097 - EnhancedRetriever - INFO - Retrieved 0 blogs using intent-aware search
+2025-09-11 19:20:21,098 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=0 docs
+2025-09-11 19:20:21,099 - EnhancedRetriever - INFO - Retrieved 0 products using intent-aware search
+2025-09-11 19:20:21,099 - EnhancedRetriever - INFO - Blog-first retrieval: 0 blogs, 0 products
+2025-09-11 19:20:21,099 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 0 blogs, 0 products
+2025-09-11 19:20:28,668 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:20:32,698 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:20:32,698 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room teenage boy room design teen room decor ideas boys bedroom styling youth room suggestions teenage bedroom themes' with intent: 'design_advice'
+2025-09-11 19:20:32,698 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:20:32,698 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:20:32,698 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:20:32,698 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:20:32,698 - EnhancedRetriever - INFO - Retrieved 0 blogs using intent-aware search
+2025-09-11 19:20:32,713 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=0 docs
+2025-09-11 19:20:32,713 - EnhancedRetriever - INFO - Retrieved 0 products using intent-aware search
+2025-09-11 19:20:32,713 - EnhancedRetriever - INFO - Blog-first retrieval: 0 blogs, 0 products
+2025-09-11 19:20:32,717 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 0 blogs, 0 products
+2025-09-11 19:20:32,718 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room teenage boy room design teen room decor ideas boys bedroom styling youth room suggestions teenage bedroom themes' with intent: 'design_advice'
+2025-09-11 19:20:32,718 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:20:32,718 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:20:32,718 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:20:32,721 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:20:32,722 - EnhancedRetriever - INFO - Retrieved 0 blogs using intent-aware search
+2025-09-11 19:20:32,722 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=0 docs
+2025-09-11 19:20:32,722 - EnhancedRetriever - INFO - Retrieved 0 products using intent-aware search
+2025-09-11 19:20:32,722 - EnhancedRetriever - INFO - Blog-first retrieval: 0 blogs, 0 products
+2025-09-11 19:20:32,722 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 0 blogs, 0 products
+2025-09-11 19:20:41,252 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:22:53,378 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:22:53,386 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:22:53,410 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:22:53,443 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:22:53,451 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:22:54,657 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:22:58,811 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:22:58,844 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen boy bedroom ideas decorating tips for boys room youth room design suggestions teen bedroom styles' with intent: 'design_advice'
+2025-09-11 19:22:58,846 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:22:58,846 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:22:58,846 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:22:58,846 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:22:59,773 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:22:59,782 - EnhancedRetriever - INFO - Retrieved 4 blogs using intent-aware search
+2025-09-11 19:23:00,903 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:23:00,906 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:23:00,906 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:23:00,906 - EnhancedRetriever - INFO - Blog-first retrieval: 4 blogs, 2 products
+2025-09-11 19:23:00,906 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 4 blogs, 2 products
+2025-09-11 19:23:07,969 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:25:09,003 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:25:09,003 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:25:09,040 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:25:09,073 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:25:09,083 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:25:10,386 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:25:13,919 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:25:13,943 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen boy bedroom ideas decor for teenage boys youth room styling teen bedroom inspiration' with intent: 'design_advice'
+2025-09-11 19:25:13,947 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:25:13,947 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:25:13,947 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:25:13,947 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:25:14,821 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:25:14,829 - EnhancedRetriever - INFO - Retrieved 3 blogs using intent-aware search
+2025-09-11 19:25:15,197 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:25:15,206 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:25:15,206 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:25:15,213 - EnhancedRetriever - INFO - Blog-first retrieval: 3 blogs, 2 products
+2025-09-11 19:25:15,214 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 3 blogs, 2 products
+2025-09-11 19:25:22,670 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:25:26,362 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:25:26,362 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room teenage boy room design teen boy bedroom ideas decor for teenage boys youth room styling teen bedroom inspiration' with intent: 'design_advice'
+2025-09-11 19:25:26,362 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:25:26,362 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:25:26,362 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:25:26,362 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:25:27,269 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:25:27,269 - EnhancedRetriever - INFO - Retrieved 4 blogs using intent-aware search
+2025-09-11 19:25:28,297 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:25:28,313 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:25:28,325 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:25:28,325 - EnhancedRetriever - INFO - Blog-first retrieval: 4 blogs, 2 products
+2025-09-11 19:25:28,325 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 4 blogs, 2 products
+2025-09-11 19:28:40,027 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:28:40,027 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:28:40,063 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:28:40,092 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:28:40,099 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:28:41,371 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:28:45,326 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:28:45,343 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen boy bedroom ideas decorating tips for boys room youth room design suggestions teen bedroom styles' with intent: 'design_advice'
+2025-09-11 19:28:45,343 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:28:45,343 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:28:45,343 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:28:45,343 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:28:45,947 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:28:45,947 - EnhancedRetriever - INFO - Retrieved 4 blogs using intent-aware search
+2025-09-11 19:28:46,553 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:28:46,569 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:28:46,569 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:28:46,569 - EnhancedRetriever - INFO - Blog-first retrieval: 4 blogs, 2 products
+2025-09-11 19:28:46,576 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 4 blogs, 2 products
+2025-09-11 19:28:52,657 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:28:55,673 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:28:55,673 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room teenage boy room design teen boy bedroom ideas decorating tips for boys room youth room design suggestions boys bedroom styles' with intent: 'design_advice'
+2025-09-11 19:28:55,673 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:28:55,681 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:28:55,681 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:28:55,681 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:28:56,870 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:28:56,878 - EnhancedRetriever - INFO - Retrieved 3 blogs using intent-aware search
+2025-09-11 19:28:57,313 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:28:57,323 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:28:57,323 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:28:57,323 - EnhancedRetriever - INFO - Blog-first retrieval: 3 blogs, 2 products
+2025-09-11 19:28:57,323 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 3 blogs, 2 products
+2025-09-11 19:29:04,274 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:29:07,346 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:29:07,346 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals' with intent: 'budget_query'
+2025-09-11 19:29:07,346 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:29:07,346 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'budget_query' -> Retrieval intent 'budget_query'
+2025-09-11 19:29:07,346 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'budget_query' -> 'budget_query'
+2025-09-11 19:29:07,346 - EnhancedRetriever - INFO - Intent-driven retrieval for: budget_query
+2025-09-11 19:29:07,346 - EnhancedRetriever - INFO - === BUDGET QUERY DETECTED ===
+2025-09-11 19:29:07,354 - EnhancedRetriever - INFO - Query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals'
+2025-09-11 19:29:07,355 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:29:07,355 - EnhancedRetriever - INFO - Max results: 8
+2025-09-11 19:29:07,355 - EnhancedRetriever - INFO - Using specialized budget query handler
+2025-09-11 19:29:07,356 - EnhancedRetriever - INFO - [BUDGET] Simplified budget query handler for: sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals
+2025-09-11 19:29:07,356 - EnhancedRetriever - INFO - [BUDGET] Budget entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:29:07,372 - EnhancedRetriever - INFO - [BUDGET] Searching for: 'sofa'
+2025-09-11 19:29:07,960 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:29:07,970 - EnhancedRetriever - INFO - [BUDGET] Found 24 products before budget filtering
+2025-09-11 19:29:07,973 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Indigo' with 20 metadata fields
+2025-09-11 19:29:07,979 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:29:07,988 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:29:07,994 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Jermyn Indigo' with 20 metadata fields
+2025-09-11 19:29:07,994 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Konark Veridian' with 20 metadata fields
+2025-09-11 19:29:08,006 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Kalika Canary' with 20 metadata fields
+2025-09-11 19:29:08,011 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Manas Iris' with 20 metadata fields
+2025-09-11 19:29:08,011 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Breton Grass' with 20 metadata fields
+2025-09-11 19:29:08,025 - EnhancedRetriever - INFO - [BUDGET] Final result: 8 products, 1 blogs
+2025-09-11 19:29:08,025 - EnhancedRetriever - INFO - Budget handler returned: 8 products, 1 blogs
+2025-09-11 19:29:08,025 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 8 products
+2025-09-11 19:29:10,111 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:31:41,060 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:31:41,067 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:31:41,098 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:31:41,133 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:31:41,141 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:31:42,369 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:31:46,218 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:31:46,234 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen boy bedroom ideas decor for teenage boys youth room styling teen bedroom inspiration' with intent: 'design_advice'
+2025-09-11 19:31:46,237 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:31:46,237 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:31:46,237 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:31:46,237 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:31:47,237 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:31:47,254 - EnhancedRetriever - INFO - Retrieved 3 blogs using intent-aware search
+2025-09-11 19:31:48,811 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:31:48,828 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:31:48,828 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:31:48,828 - EnhancedRetriever - INFO - Blog-first retrieval: 3 blogs, 2 products
+2025-09-11 19:31:48,828 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 3 blogs, 2 products
+2025-09-11 19:31:58,831 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:02,811 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:02,811 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room teenage boy room design teen room decor ideas boys bedroom styling youth room suggestions teenage room themes' with intent: 'design_advice'
+2025-09-11 19:32:02,811 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:02,811 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:32:02,811 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:32:02,811 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:32:03,654 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:32:03,654 - EnhancedRetriever - INFO - Retrieved 0 blogs using intent-aware search
+2025-09-11 19:32:04,228 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:32:04,247 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:32:04,247 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:32:04,247 - EnhancedRetriever - INFO - Blog-first retrieval: 0 blogs, 2 products
+2025-09-11 19:32:04,247 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 0 blogs, 2 products
+2025-09-11 19:32:11,200 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:15,681 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals' with intent: 'budget_query'
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'budget_query' -> Retrieval intent 'budget_query'
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'budget_query' -> 'budget_query'
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - Intent-driven retrieval for: budget_query
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - === BUDGET QUERY DETECTED ===
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - Query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals'
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - Max results: 8
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - Using specialized budget query handler
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [BUDGET] Simplified budget query handler for: sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [BUDGET] Budget entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [BUDGET] Budget amount: INR 50000.0
+2025-09-11 19:32:15,681 - EnhancedRetriever - INFO - [BUDGET] Searching for: 'sofa'
+2025-09-11 19:32:16,421 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:32:16,443 - EnhancedRetriever - INFO - [BUDGET] Found 24 products before budget filtering
+2025-09-11 19:32:16,443 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Indigo' with 20 metadata fields
+2025-09-11 19:32:16,443 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Indigo (INR 1112.0)
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Madras Veridian (INR 1112.0)
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Veridian (INR 1112.0)
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Jermyn Indigo' with 20 metadata fields
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Jermyn Indigo (INR 1112.0)
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Konark Veridian' with 20 metadata fields
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Konark Veridian (INR 1068.0)
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Kalika Canary' with 20 metadata fields
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Kalika Canary (INR 1770.0)
+2025-09-11 19:32:16,446 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Manas Iris' with 20 metadata fields
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Manas Iris (INR 1068.0)
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Breton Grass' with 20 metadata fields
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Breton Grass (INR 1112.0)
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - [BUDGET] Getting simple budget tips for INR 50000.0
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - [BUDGET] Final result: 8 products, 1 blogs
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - Budget handler returned: 8 products, 1 blogs
+2025-09-11 19:32:16,454 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 8 products
+2025-09-11 19:32:19,090 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:22,370 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:22,375 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'sofa sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals' with intent: 'budget_query'
+2025-09-11 19:32:22,375 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:22,375 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'budget_query' -> Retrieval intent 'budget_query'
+2025-09-11 19:32:22,378 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'budget_query' -> 'budget_query'
+2025-09-11 19:32:22,380 - EnhancedRetriever - INFO - Intent-driven retrieval for: budget_query
+2025-09-11 19:32:22,381 - EnhancedRetriever - INFO - === BUDGET QUERY DETECTED ===
+2025-09-11 19:32:22,381 - EnhancedRetriever - INFO - Query: 'sofa sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals'
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - Max results: 8
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - Using specialized budget query handler
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - [BUDGET] Simplified budget query handler for: sofa sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - [BUDGET] Budget entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - [BUDGET] Budget amount: INR 50000.0
+2025-09-11 19:32:22,382 - EnhancedRetriever - INFO - [BUDGET] Searching for: 'sofa'
+2025-09-11 19:32:22,976 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [BUDGET] Found 24 products before budget filtering
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Indigo' with 20 metadata fields
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Indigo (INR 1112.0)
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Madras Veridian (INR 1112.0)
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Veridian (INR 1112.0)
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Jermyn Indigo' with 20 metadata fields
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Jermyn Indigo (INR 1112.0)
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Konark Veridian' with 20 metadata fields
+2025-09-11 19:32:22,985 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Konark Veridian (INR 1068.0)
+2025-09-11 19:32:22,994 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Kalika Canary' with 20 metadata fields
+2025-09-11 19:32:22,994 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Kalika Canary (INR 1770.0)
+2025-09-11 19:32:22,994 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Manas Iris' with 20 metadata fields
+2025-09-11 19:32:22,994 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Manas Iris (INR 1068.0)
+2025-09-11 19:32:22,997 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Breton Grass' with 20 metadata fields
+2025-09-11 19:32:22,997 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Breton Grass (INR 1112.0)
+2025-09-11 19:32:22,997 - EnhancedRetriever - INFO - [BUDGET] Getting simple budget tips for INR 50000.0
+2025-09-11 19:32:22,997 - EnhancedRetriever - INFO - [BUDGET] Final result: 8 products, 1 blogs
+2025-09-11 19:32:22,997 - EnhancedRetriever - INFO - Budget handler returned: 8 products, 1 blogs
+2025-09-11 19:32:22,998 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 8 products
+2025-09-11 19:32:26,768 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:34,869 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'product details tell me more about it product information features of the product specifications' with intent: 'product_detail'
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'product_detail' -> Retrieval intent 'product_detail'
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'product_detail' -> 'product_detail'
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - Intent-driven retrieval for: product_detail
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - === PRODUCT DETAIL QUERY DETECTED ===
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - Query: 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - Using specialized product detail handler
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Smart product detail query handler for: product details tell me more about it product information features of the product specifications
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:32:34,953 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Searching for product: 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,124 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:32:36,140 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Found 16 potential products
+2025-09-11 19:32:36,142 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Striber Niwa Sora' with 20 metadata fields
+2025-09-11 19:32:36,142 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Striber Niwa Sora' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,143 - EnhancedRetriever - INFO - [DEBUG] Product 'Striber Niwa Sora' has score: 0.0
+2025-09-11 19:32:36,143 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Tayeb Shadow' with 20 metadata fields
+2025-09-11 19:32:36,143 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Tayeb Shadow' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,143 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Tayeb Shadow' has score: 0.0
+2025-09-11 19:32:36,143 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Audre Ebony' with 20 metadata fields
+2025-09-11 19:32:36,148 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Audre Ebony' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Audre Ebony' has score: 0.0
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Thistle' with 20 metadata fields
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Madras Thistle' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Madras Thistle' has score: 0.0
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Moira Vogue Dawn' with 20 metadata fields
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Moira Vogue Dawn' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [DEBUG] Product 'Moira Vogue Dawn' has score: 0.0
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:32:36,149 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Madras Veridian' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,156 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Madras Veridian' has score: 0.0
+2025-09-11 19:32:36,156 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Arjuna Badara Amra' with 20 metadata fields
+2025-09-11 19:32:36,158 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Arjuna Badara Amra' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [DEBUG] Product 'Arjuna Badara Amra' has score: 0.0
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'White Book-Iv Freya Ivory' with 20 metadata fields
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'White Book-Iv Freya Ivory' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [DEBUG] Product 'White Book-Iv Freya Ivory' has score: 0.0
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Grey' with 20 metadata fields
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Grey' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Grey' has score: 0.0
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Heather Grey' with 20 metadata fields
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Heather Grey' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Heather Grey' has score: 0.0
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Regina Marietta Moss' with 20 metadata fields
+2025-09-11 19:32:36,160 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Regina Marietta Moss' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [DEBUG] Product 'Regina Marietta Moss' has score: 0.0
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Bayadere Thistle' with 20 metadata fields
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Bayadere Thistle' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Bayadere Thistle' has score: 0.0
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Regina Marietta Twine' with 20 metadata fields
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Regina Marietta Twine' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [DEBUG] Product 'Regina Marietta Twine' has score: 0.0
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Moira Kosa Wheat' with 20 metadata fields
+2025-09-11 19:32:36,170 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Moira Kosa Wheat' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,175 - EnhancedRetriever - INFO - [DEBUG] Product 'Moira Kosa Wheat' has score: 0.0
+2025-09-11 19:32:36,175 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:32:36,175 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Veridian' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,175 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Veridian' has score: 0.0
+2025-09-11 19:32:36,176 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Wheat' with 20 metadata fields
+2025-09-11 19:32:36,176 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Wheat' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:32:36,176 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Wheat' has score: 0.0
+2025-09-11 19:32:36,176 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Exact matches (score > 0.7): 0, Partial matches: 16
+2025-09-11 19:32:36,176 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Top 5 product scores:
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO -   1. 'Striber Niwa Sora' - Score: 0.00
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO -   2. 'Tattva Tayeb Shadow' - Score: 0.00
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO -   3. 'Tattva Audre Ebony' - Score: 0.00
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO -   4. 'Cosmo Madras Thistle' - Score: 0.00
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO -   5. 'Moira Vogue Dawn' - Score: 0.00
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] No products scored above 0.7 threshold
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Found 16 total partial matches, 16 unique products after deduplication
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO - Product detail handler returned: 5 products, 1 blogs
+2025-09-11 19:32:36,178 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 5 products
+2025-09-11 19:33:19,354 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:33:19,354 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:33:19,386 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:33:19,412 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:33:19,420 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:33:20,837 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:23,655 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:23,683 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room design teen room decor ideas boys bedroom styling youth room suggestions teenage room themes' with intent: 'design_advice'
+2025-09-11 19:33:23,683 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:23,683 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:33:23,683 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:33:23,687 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:33:24,531 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:24,547 - EnhancedRetriever - INFO - Retrieved 0 blogs using intent-aware search
+2025-09-11 19:33:25,134 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:25,150 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:33:25,152 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:33:25,152 - EnhancedRetriever - INFO - Blog-first retrieval: 0 blogs, 2 products
+2025-09-11 19:33:25,153 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 0 blogs, 2 products
+2025-09-11 19:33:33,208 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:37,216 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:37,232 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'teenage boy room teenage boy room design teen room decor ideas boys bedroom styling youth room suggestions teenage bedroom themes' with intent: 'design_advice'
+2025-09-11 19:33:37,232 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': 'teenage boy room', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:37,232 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'design_advice' -> Retrieval intent 'design_advice'
+2025-09-11 19:33:37,239 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'design_advice' -> 'design_advice'
+2025-09-11 19:33:37,239 - EnhancedRetriever - INFO - Intent-driven retrieval for: design_advice
+2025-09-11 19:33:37,965 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:37,980 - EnhancedRetriever - INFO - Retrieved 1 blogs using intent-aware search
+2025-09-11 19:33:39,050 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:39,068 - EnhancedRetriever - INFO - [SOURCE] products namespace=product_search, returned=2 docs
+2025-09-11 19:33:39,068 - EnhancedRetriever - INFO - Retrieved 2 products using intent-aware search
+2025-09-11 19:33:39,068 - EnhancedRetriever - INFO - Blog-first retrieval: 1 blogs, 2 products
+2025-09-11 19:33:39,074 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 2 products
+2025-09-11 19:33:46,124 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:48,986 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals' with intent: 'budget_query'
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'budget_query' -> Retrieval intent 'budget_query'
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'budget_query' -> 'budget_query'
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - Intent-driven retrieval for: budget_query
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - === BUDGET QUERY DETECTED ===
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - Query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals'
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - Max results: 8
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - Using specialized budget query handler
+2025-09-11 19:33:48,986 - EnhancedRetriever - INFO - [BUDGET] Simplified budget query handler for: sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals
+2025-09-11 19:33:49,000 - EnhancedRetriever - INFO - [BUDGET] Budget entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:49,000 - EnhancedRetriever - INFO - [BUDGET] Budget amount: INR 50000.0
+2025-09-11 19:33:49,000 - EnhancedRetriever - INFO - [BUDGET] Searching for: 'sofa'
+2025-09-11 19:33:49,604 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Found 24 products before budget filtering
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Indigo' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Indigo (INR 1112.0)
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Madras Veridian (INR 1112.0)
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Veridian (INR 1112.0)
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Jermyn Indigo' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Jermyn Indigo (INR 1112.0)
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Konark Veridian' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Konark Veridian (INR 1068.0)
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Kalika Canary' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Kalika Canary (INR 1770.0)
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Manas Iris' with 20 metadata fields
+2025-09-11 19:33:49,617 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Manas Iris (INR 1068.0)
+2025-09-11 19:33:49,633 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Breton Grass' with 20 metadata fields
+2025-09-11 19:33:49,633 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Breton Grass (INR 1112.0)
+2025-09-11 19:33:49,633 - EnhancedRetriever - INFO - [BUDGET] Getting simple budget tips for INR 50000.0
+2025-09-11 19:33:49,633 - EnhancedRetriever - INFO - [BUDGET] Final result: 8 products, 1 blogs
+2025-09-11 19:33:49,633 - EnhancedRetriever - INFO - Budget handler returned: 8 products, 1 blogs
+2025-09-11 19:33:49,633 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 8 products
+2025-09-11 19:33:51,759 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:55,039 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'sofa sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals' with intent: 'budget_query'
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'budget_query' -> Retrieval intent 'budget_query'
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'budget_query' -> 'budget_query'
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - Intent-driven retrieval for: budget_query
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - === BUDGET QUERY DETECTED ===
+2025-09-11 19:33:55,041 - EnhancedRetriever - INFO - Query: 'sofa sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals'
+2025-09-11 19:33:55,049 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:55,050 - EnhancedRetriever - INFO - Max results: 8
+2025-09-11 19:33:55,050 - EnhancedRetriever - INFO - Using specialized budget query handler
+2025-09-11 19:33:55,050 - EnhancedRetriever - INFO - [BUDGET] Simplified budget query handler for: sofa sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals
+2025-09-11 19:33:55,050 - EnhancedRetriever - INFO - [BUDGET] Budget entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:33:55,050 - EnhancedRetriever - INFO - [BUDGET] Budget amount: INR 50000.0
+2025-09-11 19:33:55,050 - EnhancedRetriever - INFO - [BUDGET] Searching for: 'sofa'
+2025-09-11 19:33:55,952 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [BUDGET] Found 24 products before budget filtering
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Indigo' with 20 metadata fields
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Indigo (INR 1112.0)
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Madras Veridian (INR 1112.0)
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Veridian (INR 1112.0)
+2025-09-11 19:33:55,967 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Jermyn Indigo' with 20 metadata fields
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Jermyn Indigo (INR 1112.0)
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Konark Veridian' with 20 metadata fields
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Konark Veridian (INR 1068.0)
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Kalika Canary' with 20 metadata fields
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Kalika Canary (INR 1770.0)
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Manas Iris' with 20 metadata fields
+2025-09-11 19:33:55,983 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Manas Iris (INR 1068.0)
+2025-09-11 19:33:55,991 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Breton Grass' with 20 metadata fields
+2025-09-11 19:33:55,991 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Breton Grass (INR 1112.0)
+2025-09-11 19:33:55,991 - EnhancedRetriever - INFO - [BUDGET] Getting simple budget tips for INR 50000.0
+2025-09-11 19:33:55,991 - EnhancedRetriever - INFO - [BUDGET] Final result: 8 products, 1 blogs
+2025-09-11 19:33:55,991 - EnhancedRetriever - INFO - Budget handler returned: 8 products, 1 blogs
+2025-09-11 19:33:55,991 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 8 products
+2025-09-11 19:33:58,407 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:34:02,189 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'product details tell me more about it more information product specifications features of the product' with intent: 'product_detail'
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'product_detail' -> Retrieval intent 'product_detail'
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'product_detail' -> 'product_detail'
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - Intent-driven retrieval for: product_detail
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - === PRODUCT DETAIL QUERY DETECTED ===
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - Query: 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - Using specialized product detail handler
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Smart product detail query handler for: product details tell me more about it more information product specifications features of the product
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:34:02,205 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Searching for product: 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,817 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:34:02,833 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Found 16 potential products
+2025-09-11 19:34:02,833 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Striber Niwa Sora' with 20 metadata fields
+2025-09-11 19:34:02,833 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Striber Niwa Sora' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,836 - EnhancedRetriever - INFO - [DEBUG] Product 'Striber Niwa Sora' has score: 0.0
+2025-09-11 19:34:02,838 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Tayeb Shadow' with 20 metadata fields
+2025-09-11 19:34:02,838 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Tayeb Shadow' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,838 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Tayeb Shadow' has score: 0.0
+2025-09-11 19:34:02,841 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Audre Ebony' with 20 metadata fields
+2025-09-11 19:34:02,841 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Audre Ebony' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,841 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Audre Ebony' has score: 0.0
+2025-09-11 19:34:02,843 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Thistle' with 20 metadata fields
+2025-09-11 19:34:02,843 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Madras Thistle' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,843 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Madras Thistle' has score: 0.0
+2025-09-11 19:34:02,843 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Striber Cura Stashio' with 20 metadata fields
+2025-09-11 19:34:02,843 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Striber Cura Stashio' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,843 - EnhancedRetriever - INFO - [DEBUG] Product 'Striber Cura Stashio' has score: 0.0
+2025-09-11 19:34:02,847 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'White Book-Iv Freya Ivory' with 20 metadata fields
+2025-09-11 19:34:02,847 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'White Book-Iv Freya Ivory' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,848 - EnhancedRetriever - INFO - [DEBUG] Product 'White Book-Iv Freya Ivory' has score: 0.0
+2025-09-11 19:34:02,848 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:34:02,848 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Madras Veridian' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,848 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Madras Veridian' has score: 0.0
+2025-09-11 19:34:02,848 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Baqueira Órmos Élos' with 20 metadata fields
+2025-09-11 19:34:02,855 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Baqueira Órmos Élos' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,855 - EnhancedRetriever - INFO - [DEBUG] Product 'Baqueira Órmos Élos' has score: 0.0
+2025-09-11 19:34:02,856 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Arjuna Badara Amra' with 20 metadata fields
+2025-09-11 19:34:02,856 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Arjuna Badara Amra' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,857 - EnhancedRetriever - INFO - [DEBUG] Product 'Arjuna Badara Amra' has score: 0.0
+2025-09-11 19:34:02,857 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Jairo Onyx' with 20 metadata fields
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Jairo Onyx' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Jairo Onyx' has score: 0.0
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Bayadere Thistle' with 20 metadata fields
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Bayadere Thistle' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Bayadere Thistle' has score: 0.0
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Regina Alecto Twine' with 20 metadata fields
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Regina Alecto Twine' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [DEBUG] Product 'Regina Alecto Twine' has score: 0.0
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Regina Marietta Twine' with 20 metadata fields
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Regina Marietta Twine' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [DEBUG] Product 'Regina Marietta Twine' has score: 0.0
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tuscany Shajara Scroll' with 20 metadata fields
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tuscany Shajara Scroll' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [DEBUG] Product 'Tuscany Shajara Scroll' has score: 0.0
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Enrico Anchor' with 20 metadata fields
+2025-09-11 19:34:02,858 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Enrico Anchor' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,865 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Enrico Anchor' has score: 0.0
+2025-09-11 19:34:02,865 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Verona Amour Stripe Regal Red' with 20 metadata fields
+2025-09-11 19:34:02,865 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Verona Amour Stripe Regal Red' scored: 0.00 for search term 'product details tell me more about it more information product specifications features of the product'
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - [DEBUG] Product 'Verona Amour Stripe Regal Red' has score: 0.0
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Exact matches (score > 0.7): 0, Partial matches: 16
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Top 5 product scores:
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO -   1. 'Striber Niwa Sora' - Score: 0.00
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO -   2. 'Tattva Tayeb Shadow' - Score: 0.00
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO -   3. 'Tattva Audre Ebony' - Score: 0.00
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO -   4. 'Cosmo Madras Thistle' - Score: 0.00
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO -   5. 'Striber Cura Stashio' - Score: 0.00
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] No products scored above 0.7 threshold
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Found 16 total partial matches, 16 unique products after deduplication
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - Product detail handler returned: 5 products, 1 blogs
+2025-09-11 19:34:02,867 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 5 products
+2025-09-11 19:34:06,096 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:34:13,390 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'product details tell me more about it product information features of the product specifications' with intent: 'product_detail'
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'product_detail' -> Retrieval intent 'product_detail'
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'product_detail' -> 'product_detail'
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - Intent-driven retrieval for: product_detail
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - === PRODUCT DETAIL QUERY DETECTED ===
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - Query: 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:34:13,390 - EnhancedRetriever - INFO - Using specialized product detail handler
+2025-09-11 19:34:13,406 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Smart product detail query handler for: product details tell me more about it product information features of the product specifications
+2025-09-11 19:34:13,406 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:34:13,406 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Searching for product: 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,931 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Found 16 potential products
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Striber Niwa Sora' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Striber Niwa Sora' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Striber Niwa Sora' has score: 0.0
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Tayeb Shadow' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Tayeb Shadow' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Tayeb Shadow' has score: 0.0
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Tattva Audre Ebony' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Tattva Audre Ebony' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Tattva Audre Ebony' has score: 0.0
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Thistle' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Madras Thistle' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Madras Thistle' has score: 0.0
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Moira Vogue Dawn' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Moira Vogue Dawn' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Moira Vogue Dawn' has score: 0.0
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Madras Veridian' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Madras Veridian' has score: 0.0
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Arjuna Badara Amra' with 20 metadata fields
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Arjuna Badara Amra' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,947 - EnhancedRetriever - INFO - [DEBUG] Product 'Arjuna Badara Amra' has score: 0.0
+2025-09-11 19:34:13,962 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'White Book-Iv Freya Ivory' with 20 metadata fields
+2025-09-11 19:34:13,963 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'White Book-Iv Freya Ivory' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,963 - EnhancedRetriever - INFO - [DEBUG] Product 'White Book-Iv Freya Ivory' has score: 0.0
+2025-09-11 19:34:13,963 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Grey' with 20 metadata fields
+2025-09-11 19:34:13,963 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Grey' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,967 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Grey' has score: 0.0
+2025-09-11 19:34:13,967 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Heather Grey' with 20 metadata fields
+2025-09-11 19:34:13,967 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Heather Grey' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,968 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Heather Grey' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Regina Marietta Moss' with 20 metadata fields
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Regina Marietta Moss' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [DEBUG] Product 'Regina Marietta Moss' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Bayadere Thistle' with 20 metadata fields
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Bayadere Thistle' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Bayadere Thistle' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Regina Marietta Twine' with 20 metadata fields
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Regina Marietta Twine' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [DEBUG] Product 'Regina Marietta Twine' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Moira Kosa Wheat' with 20 metadata fields
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Moira Kosa Wheat' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [DEBUG] Product 'Moira Kosa Wheat' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Veridian' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Veridian' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Wheat' with 20 metadata fields
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [EXACT_MATCH] Product 'Cosmo Norman Wheat' scored: 0.00 for search term 'product details tell me more about it product information features of the product specifications'
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [DEBUG] Product 'Cosmo Norman Wheat' has score: 0.0
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Exact matches (score > 0.7): 0, Partial matches: 16
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Top 5 product scores:
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO -   1. 'Striber Niwa Sora' - Score: 0.00
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO -   2. 'Tattva Tayeb Shadow' - Score: 0.00
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO -   3. 'Tattva Audre Ebony' - Score: 0.00
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO -   4. 'Cosmo Madras Thistle' - Score: 0.00
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO -   5. 'Moira Vogue Dawn' - Score: 0.00
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] No products scored above 0.7 threshold
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Found 16 total partial matches, 16 unique products after deduplication
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - Product detail handler returned: 5 products, 1 blogs
+2025-09-11 19:34:13,969 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 5 products
+2025-09-11 19:34:16,948 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:56:19,576 - rag.enhanced_openai_embeddings - INFO - Enhanced OpenAI Embeddings initialized with cache at D:\Mehul Nair\programming_world\LLM\smart-ai-agent\backend\data_source\faiss_index\embedding_cache | model=text-embedding-3-small
+2025-09-11 19:56:19,576 - rag.enhanced_openai_embeddings - INFO - Embeddings health check passed: model=text-embedding-3-small dim=1536
+2025-09-11 19:56:19,619 - faiss.loader - INFO - Loading faiss with AVX2 support.
+2025-09-11 19:56:19,649 - faiss.loader - INFO - Successfully loaded faiss with AVX2 support.
+2025-09-11 19:56:19,660 - faiss - INFO - Failed to load GPU Faiss: name 'GpuIndexIVFFlat' is not defined. Will not load constructor refs for GPU indexes. This is only an error if you're trying to use GPU Faiss.
+2025-09-11 19:56:20,858 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:56:25,024 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:56:25,740 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:56:32,048 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:56:35,277 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:56:35,293 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals' with intent: 'budget_query'
+2025-09-11 19:56:35,293 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:56:35,293 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'budget_query' -> Retrieval intent 'budget_query'
+2025-09-11 19:56:35,300 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'budget_query' -> 'budget_query'
+2025-09-11 19:56:35,300 - EnhancedRetriever - INFO - Intent-driven retrieval for: budget_query
+2025-09-11 19:56:35,301 - EnhancedRetriever - INFO - === BUDGET QUERY DETECTED ===
+2025-09-11 19:56:35,301 - EnhancedRetriever - INFO - Query: 'sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals'
+2025-09-11 19:56:35,301 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:56:35,301 - EnhancedRetriever - INFO - Max results: 8
+2025-09-11 19:56:35,304 - EnhancedRetriever - INFO - Using specialized budget query handler
+2025-09-11 19:56:35,304 - EnhancedRetriever - INFO - [BUDGET] Simplified budget query handler for: sofas under 50000 affordable sofas budget-friendly sofas cheap sofa options sofa deals
+2025-09-11 19:56:35,304 - EnhancedRetriever - INFO - [BUDGET] Budget entities: {'room': '', 'product_type': 'sofa', 'color': '', 'style': '', 'budget': 50000, 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:56:35,304 - EnhancedRetriever - INFO - [BUDGET] Budget amount: INR 50000.0
+2025-09-11 19:56:35,306 - EnhancedRetriever - INFO - [BUDGET] Searching for: 'sofa'
+2025-09-11 19:56:35,996 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [BUDGET] Found 24 products before budget filtering
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Indigo' with 20 metadata fields
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Indigo (INR 1112.0)
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Madras Veridian' with 20 metadata fields
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Madras Veridian (INR 1112.0)
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Norman Veridian' with 20 metadata fields
+2025-09-11 19:56:36,012 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Norman Veridian (INR 1112.0)
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Jermyn Indigo' with 20 metadata fields
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Jermyn Indigo (INR 1112.0)
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Konark Veridian' with 20 metadata fields
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Konark Veridian (INR 1068.0)
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Kalika Canary' with 20 metadata fields
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Kalika Canary (INR 1770.0)
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Sanganer Manas Iris' with 20 metadata fields
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Added Sanganer Manas Iris (INR 1068.0)
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [PRODUCT_MATCH] Created product match for 'Cosmo Breton Grass' with 20 metadata fields
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Added Cosmo Breton Grass (INR 1112.0)
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Getting simple budget tips for INR 50000.0
+2025-09-11 19:56:36,020 - EnhancedRetriever - INFO - [BUDGET] Final result: 8 products, 1 blogs
+2025-09-11 19:56:36,028 - EnhancedRetriever - INFO - Budget handler returned: 8 products, 1 blogs
+2025-09-11 19:56:36,028 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval result: 1 blogs, 8 products
+2025-09-11 19:56:38,122 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:56:41,576 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - [OPENAI] OpenAI retrieval for query: 'product details tell me more about it product information specifications features' with intent: 'product_detail'
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - [OPENAI] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - [INTENT] OpenAI intent 'product_detail' -> Retrieval intent 'product_detail'
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - [OPENAI] Mapped intent 'product_detail' -> 'product_detail'
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - Intent-driven retrieval for: product_detail
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - === PRODUCT DETAIL QUERY DETECTED ===
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - Query: 'product details tell me more about it product information specifications features'
+2025-09-11 19:56:41,600 - EnhancedRetriever - INFO - Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:56:41,608 - EnhancedRetriever - INFO - Using specialized product detail handler
+2025-09-11 19:56:41,609 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Smart product detail query handler for: product details tell me more about it product information specifications features
+2025-09-11 19:56:41,609 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Entities: {'room': '', 'product_type': '', 'color': '', 'style': '', 'budget': '', 'material': '', 'size': '', 'brand': ''}
+2025-09-11 19:56:41,609 - EnhancedRetriever - INFO - [PRODUCT_DETAIL] Searching for product: 'product details tell me more about it product information specifications features'

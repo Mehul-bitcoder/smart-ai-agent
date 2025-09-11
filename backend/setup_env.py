@@ -36,7 +36,7 @@ COMPANY_BRAND=Asian Paints Beautiful Homes
 DEFAULT_WARRANTY_PERIOD=1-year
 
 # API Configuration
-DEFAULT_MODEL=gpt-3.5-turbo
+DEFAULT_MODEL=gpt-4o-mini
 TEMPERATURE=0
 
 # Performance Configuration

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Enhanced Unified FAISS Index Builder
+Simplified Unified FAISS Index Builder
 
 This script builds a unified FAISS index from both Excel product files and blog content
-with dynamic domain classification for the smart AI agent.
+optimized to use 70-80 API calls for 6438 documents.
 """
 
 import os
@@ -13,24 +13,20 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain.text_splitter import CharacterTextSplitter
 from langchain.docstore.document import Document
-from dotenv import load_dotenv
+from env_loader import load_environment_vars
 import json
 import markdown
 from bs4 import BeautifulSoup
-from pathlib import Path
 import logging
 import time
-from datetime import datetime
+import math
 
-# Import our dynamic domain classifier and smart incremental indexer
-from rag.domain_classifier import DynamicDomainClassifier
-from rag.smart_incremental_indexer import SmartIncrementalIndexer
-
-# Load environment variables from .env file
-load_dotenv(".env", override=True)  # override=True ensures .env takes precedence
+# Load environment variables from .env file with override precedence
+load_environment_vars()
 
 # Import config after loading environment variables
 from config import get_openai_key, validate_openai_key
+from rag.facet_tagger import FacetTagger
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -44,13 +40,18 @@ else:
     OPENAI_API_KEY = get_openai_key()
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
-BLOGS_DIR = os.path.join(DATA_DIR, "blogs")
+BLOGS_DIR = os.path.join(DATA_DIR, "cleaned_blogs")
 INDEX_DIR = os.path.join(os.path.dirname(__file__), "data_source", "faiss_index")
 os.makedirs(INDEX_DIR, exist_ok=True)
+PRODUCTS_INDEX_DIR = os.path.join(
+    os.path.dirname(__file__), "data_source", "faiss_products"
+)
+os.makedirs(PRODUCTS_INDEX_DIR, exist_ok=True)
 
-# Batch processing constants to avoid token limits
-BATCH_SIZE = 100  # Process documents in smaller batches
-EMBEDDING_BATCH_SIZE = 100  # Reduced batch size to avoid token limits
+# Optimized batch size for 70-80 API calls
+# Target: 6438 docs / 80 calls = ~80 docs per call
+# Target: 6438 docs / 70 calls = ~92 docs per call
+OPTIMAL_BATCH_SIZE = 85  # Sweet spot for 75-76 API calls
 
 
 def get_all_excel_files(data_dir):
@@ -89,18 +90,9 @@ def generate_product_type_mappings(df):
     return mappings
 
 
-def process_blog_content(
-    blog_file: str, domain_classifier: DynamicDomainClassifier
-) -> Document:
+def process_blog_content(blog_file: str) -> Document:
     """
-    Process a single blog file and return a Document object with ENHANCED metadata.
-
-    Args:
-        blog_file: Path to the blog markdown file
-        domain_classifier: Domain classifier instance
-
-    Returns:
-        Document object with enhanced blog content and metadata (25 fields)
+    Process a single blog file and return a Document object with basic metadata.
     """
     try:
         with open(blog_file, "r", encoding="utf-8") as f:
@@ -113,137 +105,30 @@ def process_blog_content(
         # Clean markdown content
         clean_content = clean_blog_content(content)
 
-        # Use enhanced content indexer for rich metadata
-        from rag.enhanced_content_indexer import EnhancedContentIndexer, ContentItem
-
-        # Create content item
-        content_item = ContentItem(
-            id=filename,
-            title=title,
-            content=clean_content,
-            url=f"/blog/{filename}",
-            author="Beautiful Homes Asian Paints",
-            category="Blog",
-            tags=["blog", "interior design", "home decor"],
-        )
-
-        # Initialize enhanced indexer
-        enhanced_indexer = EnhancedContentIndexer(
-            {"domain_classifier_model": "en_core_web_sm"}
-        )
-
-        # Get enhanced metadata
-        indexed_items = enhanced_indexer.index_content([content_item])
-        if indexed_items:
-            enhanced_item = indexed_items[0]
-
-            # Create document with ENHANCED metadata (25 fields)
-            doc = Document(
-                page_content=clean_content,
-                metadata={
-                    # Basic fields (7)
-                    "content_type": "blog",
-                    "filename": filename,
-                    "title": enhanced_item.title,
-                    "file_path": blog_file,
-                    "priority": 2,  # Blog priority
-                    "source": "beautifulhomes_asianpaints_com",
-                    "url": enhanced_item.url,
-                    # Enhanced domain information (6 fields)
-                    "domain": enhanced_item.domain,
-                    "domain_score": enhanced_item.domain_score,
-                    "domain_keywords": enhanced_item.domain_keywords,
-                    "domain_entities": enhanced_item.domain_entities,
-                    "domain_reasoning": enhanced_item.domain_reasoning,
-                    "domain_score_breakdown": enhanced_item.domain_score_breakdown,
-                    # Enhanced intent information (5 fields)
-                    "intent_type": enhanced_item.intent_type,
-                    "intent_score": enhanced_item.intent_score,
-                    "intent_keywords": enhanced_item.intent_keywords,
-                    "intent_patterns": enhanced_item.intent_patterns,
-                    "intent_reasoning": enhanced_item.intent_reasoning,
-                    # Enhanced search & categorization (5 fields)
-                    "search_keywords": enhanced_item.search_keywords,
-                    "semantic_tags": enhanced_item.semantic_tags,
-                    "content_summary": enhanced_item.content_summary,
-                    "categories": enhanced_item.categories,
-                    "indexed_tags": enhanced_item.indexed_tags,
-                    # Performance metrics (2 fields)
-                    "difficulty_level": enhanced_item.difficulty_level,
-                    "estimated_read_time": enhanced_item.estimated_read_time,
-                    # Timestamps (2 fields)
-                    "indexed_at": enhanced_item.indexed_at,
-                    "last_updated": enhanced_item.last_updated,
-                },
-            )
-
-            return doc
-        else:
-            # Fallback to basic metadata if enhanced indexing fails
-            logger.warning(
-                f"Enhanced indexing failed for {blog_file}, using basic metadata"
-            )
-            return _create_basic_blog_document(
-                blog_file, clean_content, title, domain_classifier
-            )
-
-    except Exception as e:
-        logger.error(f"❌ Error processing blog {blog_file}: {e}")
-        # Fallback to basic metadata
-        try:
-            return _create_basic_blog_document(
-                blog_file, clean_content, title, domain_classifier
-            )
-        except:
-            return None
-
-
-def _create_basic_blog_document(
-    blog_file: str,
-    clean_content: str,
-    title: str,
-    domain_classifier: DynamicDomainClassifier,
-) -> Document:
-    """Fallback function to create basic blog document if enhanced indexing fails"""
-    try:
-        # Classify domain
-        domain_result = domain_classifier.classify_domain(clean_content)
-
-        # Calculate content quality score
-        quality_score = calculate_blog_quality(clean_content)
-
-        # Create basic document
+        # Create document with basic metadata
         doc = Document(
             page_content=clean_content,
             metadata={
                 "content_type": "blog",
-                "filename": os.path.basename(blog_file),
+                "filename": filename,
                 "title": title,
-                "domain": domain_result.domain,
-                "domain_confidence": domain_result.confidence,
-                "quality_score": quality_score,
-                "keywords": domain_result.keywords,
-                "entities": domain_result.entities,
                 "file_path": blog_file,
-                "priority": 2,  # Blog priority (lower than products)
+                "priority": 2,  # Blog priority
                 "source": "beautifulhomes_asianpaints_com",
+                "url": f"/blog/{filename}",
             },
         )
+
         return doc
+
     except Exception as e:
-        logger.error(f"❌ Fallback blog processing also failed for {blog_file}: {e}")
+        logger.error(f"❌ Error processing blog {blog_file}: {e}")
         return None
 
 
 def clean_blog_content(content: str) -> str:
     """
     Clean and preprocess blog content.
-
-    Args:
-        content: Raw blog content
-
-    Returns:
-        Cleaned content
     """
     # Remove HTML tags if present
     soup = BeautifulSoup(content, "html.parser")
@@ -295,374 +180,71 @@ def clean_blog_content(content: str) -> str:
     return content
 
 
-def calculate_blog_quality(content: str) -> float:
+def create_embeddings_in_batches(docs, embeddings, batch_size=OPTIMAL_BATCH_SIZE):
     """
-    Calculate a quality score for blog content.
-
-    Args:
-        content: Blog content
-
-    Returns:
-        Quality score between 0 and 1
+    Create embeddings with optimal batch sizing for 70-80 API calls.
     """
-    if not content:
-        return 0.0
-
-    score = 0.0
-
-    # Length score (longer content gets higher score)
-    word_count = len(content.split())
-    if word_count > 500:
-        score += 0.3
-    elif word_count > 200:
-        score += 0.2
-    elif word_count > 100:
-        score += 0.1
-
-    # Content structure score
-    sentences = content.split(".")
-    if len(sentences) > 10:
-        score += 0.2
-    elif len(sentences) > 5:
-        score += 0.1
-
-    # Practical content indicators
-    practical_indicators = [
-        "tip",
-        "tips",
-        "guide",
-        "how to",
-        "step",
-        "steps",
-        "example",
-        "examples",
-        "idea",
-        "ideas",
-        "design",
-        "color",
-        "colour",
-        "material",
-        "size",
-        "dimension",
-    ]
-
-    practical_count = sum(
-        1 for indicator in practical_indicators if indicator in content.lower()
-    )
-    if practical_count > 5:
-        score += 0.3
-    elif practical_count > 2:
-        score += 0.2
-    elif practical_count > 0:
-        score += 0.1
-
-    # Readability score (simple heuristic)
-    avg_word_length = sum(len(word) for word in content.split()) / max(
-        len(content.split()), 1
-    )
-    if avg_word_length < 6:  # Shorter words = more readable
-        score += 0.2
-
-    return min(score, 1.0)
-
-
-def create_embeddings_in_batches(
-    docs, embeddings, batch_size=EMBEDDING_BATCH_SIZE, incremental_indexer=None
-):
-    """
-    Create embeddings with smart dynamic batch sizing to minimize API calls.
-
-    Args:
-        docs: List of documents to embed
-        embeddings: OpenAI embeddings instance
-        batch_size: Default batch size (will be adjusted dynamically)
-        incremental_indexer: Smart incremental indexer for progress tracking
-
-    Returns:
-        FAISS vectorstore
-    """
-    print(f"🔍 Creating embeddings with HYBRID batch sizing...")
-
-    # Separate products and blogs for different batch strategies
-    product_docs = [d for d in docs if d.metadata.get("content_type") == "product"]
-    blog_docs = [d for d in docs if d.metadata.get("content_type") == "blog"]
-
-    print(f"📊 Content Distribution for Batching:")
-    print(f"  - Products: {len(product_docs)} documents")
-    print(f"  - Blogs: {len(blog_docs)} documents")
-
-    # Calculate average tokens per content type
-    if product_docs:
-        product_tokens = sum(
-            len(doc.page_content.split()) * 1.3 for doc in product_docs
-        )
-        avg_product_tokens = product_tokens / len(product_docs)
-        print(f"  - Products: {avg_product_tokens:.0f} avg tokens per doc")
-
-    if blog_docs:
-        blog_tokens = sum(len(doc.page_content.split()) * 1.3 for doc in blog_docs)
-        avg_blog_tokens = blog_tokens / len(blog_docs)
-        print(f"  - Blogs: {avg_blog_tokens:.0f} avg tokens per doc")
-
-    # HYBRID batch sizing strategy
-    if product_docs and blog_docs:
-        # Mixed content - use weighted average
-        product_batch_size = 180  # Products get large batches (short content)
-        blog_batch_size = 70  # Blogs get optimized batches (long content + enhanced metadata) - BUMPED!
-
-        # Calculate weighted batch size
-        total_docs = len(docs)
-        product_ratio = len(product_docs) / total_docs
-        blog_ratio = len(blog_docs) / total_docs
-
-        smart_batch_size = int(
-            (product_batch_size * product_ratio) + (blog_batch_size * blog_ratio)
-        )
-
-        print(f"🎯 HYBRID Batch Strategy:")
-        print(f"  - Product batch size: {product_batch_size} (short content)")
-        print(f"  - Blog batch size: {blog_batch_size} (long content)")
-        print(f"  - Weighted average: {smart_batch_size}")
-
-    elif product_docs:
-        # Only products - use large batch size
-        smart_batch_size = 180
-        print(f"🎯 Product-only batch size: {smart_batch_size} (short content)")
-
-    elif blog_docs:
-        # Only blogs - use optimal batch size
-        smart_batch_size = 75
-        print(
-            f"🎯 Blog-only batch size: {smart_batch_size} (long content) - Token-safe!"
-        )
-
-    else:
-        # Fallback to content-based sizing
-        total_tokens = sum(len(doc.page_content.split()) * 1.3 for doc in docs)
-        avg_tokens_per_doc = total_tokens / len(docs)
-
-        if avg_tokens_per_doc > 800:
-            smart_batch_size = 70
-        elif avg_tokens_per_doc > 500:
-            smart_batch_size = 100
-        elif avg_tokens_per_doc > 300:
-            smart_batch_size = 150
-        else:
-            smart_batch_size = 200
-
-        print(
-            f"🎯 Fallback batch size: {smart_batch_size} (based on avg {avg_tokens_per_doc:.0f} tokens)"
-        )
+    print(f"🔍 Creating embeddings with optimal batch size: {batch_size}")
+    print(f"📊 Target: {len(docs)} documents in ~{len(docs)//batch_size} API calls")
 
     # Start with first batch
-    first_batch = docs[:smart_batch_size]
+    first_batch = docs[:batch_size]
     print(f"📦 Processing first batch: {len(first_batch)} documents")
 
     vectorstore = FAISS.from_documents(first_batch, embeddings)
     print(f"✅ First batch processed successfully")
 
-    # Track progress for first batch
-    if incremental_indexer:
-        update_build_progress(incremental_indexer, 1, "completed", len(first_batch))
-
-    # Process remaining batches with DYNAMIC sizing based on content mix
+    # Process remaining batches
     batch_num = 2
-    i = smart_batch_size
+    i = batch_size
 
     while i < len(docs):
-        # DYNAMIC BATCH SIZE ADJUSTMENT based on actual content mix
-        batch = docs[i : i + smart_batch_size]
-
-        # Check content mix of this specific batch
-        batch_products = [
-            d for d in batch if d.metadata.get("content_type") == "product"
-        ]
-        batch_blogs = [d for d in batch if d.metadata.get("content_type") == "blog"]
-
-        # Calculate expected tokens for this batch
-        expected_tokens = (len(batch_products) * avg_product_tokens) + (
-            len(batch_blogs) * avg_blog_tokens
-        )
-
-        # If batch will exceed token limit, reduce size dynamically
-        if expected_tokens > 250000:  # Safe margin below 300k
-            if len(batch_blogs) > len(batch_products):
-                # Blog-heavy batch - use smaller size
-                safe_batch_size = min(len(batch), blog_batch_size)
-                batch = docs[i : i + safe_batch_size]
-                print(
-                    f"📦 Processing batch {batch_num}: {len(batch)} documents (REDUCED - blog-heavy, {expected_tokens:.0f} tokens)"
-                )
-            else:
-                # Product-heavy batch - can use larger size
-                safe_batch_size = min(len(batch), product_batch_size)
-                batch = docs[i : i + safe_batch_size]
-                print(
-                    f"📦 Processing batch {batch_num}: {len(batch)} documents (OPTIMIZED - product-heavy, {expected_tokens:.0f} tokens)"
-                )
-        else:
-            print(f"📦 Processing batch {batch_num}: {len(batch)} documents")
+        batch = docs[i : i + batch_size]
+        print(f"📦 Processing batch {batch_num}: {len(batch)} documents")
 
         try:
             # Add documents to existing vectorstore
             vectorstore.add_documents(batch)
             print(f"✅ Batch {batch_num} added successfully")
 
-            # Track progress
-            if incremental_indexer:
-                update_build_progress(
-                    incremental_indexer, batch_num, "completed", len(batch)
-                )
-
             # Small delay to avoid rate limiting
-            time.sleep(1)
+            time.sleep(0.5)
 
             batch_num += 1
-            i += len(batch)  # Move to next batch based on actual batch size
+            i += batch_size
 
         except Exception as e:
             print(f"⚠️ Warning: Error processing batch {batch_num}: {e}")
             print(f"   Continuing with next batch...")
-
-            # Track failed batch
-            if incremental_indexer:
-                update_build_progress(
-                    incremental_indexer, batch_num, "failed", len(batch)
-                )
-
             batch_num += 1
-            i += len(batch)  # Move to next batch even on failure
+            i += batch_size
             continue
 
     return vectorstore
 
 
-def resume_failed_build(incremental_indexer, existing_index):
-    """Resume a failed build from where it left off"""
-    print("🔄 Resuming failed build...")
-
-    # Get resume information
-    resume_info = incremental_indexer.get_resume_point()
-
-    if resume_info.get("existing_index"):
-        print(f"📊 Resume Status:")
-        print(
-            f"  - Existing index found with {resume_info['documents_processed']} documents"
-        )
-        print(f"  - No need to rebuild - index is complete!")
-        return existing_index
-    else:
-        completed_batches = resume_info["completed_batches"]
-        print(f"📊 Resume Status:")
-        print(f"  - Completed batches: {len(completed_batches)}")
-        print(f"  - Documents already processed: {resume_info['total_processed']}")
-
-        # Calculate remaining documents to process
-        total_docs = 6438  # Total documents from previous run
-        remaining_docs = total_docs - resume_info["total_processed"]
-
-        if remaining_docs <= 0:
-            print("✅ All documents already processed!")
-            return existing_index
-        else:
-            print(f"🔄 Need to process {remaining_docs} remaining documents...")
-            # For now, return existing index and let main function handle remaining
-            return existing_index
-
-
-def update_build_progress(incremental_indexer, batch_num, status, docs_processed):
-    """Update build progress for resumability"""
-    batch_info = {
-        "status": "in_progress",
-        "completed_batches": [f"batch_{i}" for i in range(1, int(batch_num) + 1)],
-        "total_documents": docs_processed,
-        "processed_documents": docs_processed,
-        "last_updated": datetime.now().isoformat(),
-    }
-
-    if status == "completed":
-        batch_info["status"] = "completed"
-
-    incremental_indexer.update_build_progress(batch_info)
-
-
 def build_unified_faiss_index():
-    """Build unified FAISS index with both products and blogs using smart incremental system"""
+    """Build unified FAISS index with both products and blogs optimized for 70-80 API calls"""
     print("🔧 Building Unified FAISS Index (Products + Blogs)...")
+    print(f"🎯 Target: 6438 documents in 70-80 API calls")
+    print("📚 Note: Blogs are already processed and cleaned - building index only")
 
-    # Initialize smart incremental indexer
-    print("🧠 Initializing Smart Incremental Indexer...")
-    incremental_indexer = SmartIncrementalIndexer(INDEX_DIR)
-
-    # Check if we can resume a failed build
-    resume_info = incremental_indexer.get_resume_point()
-    if resume_info["can_resume"]:
-        print(f"🔄 {resume_info['resume_message']}")
-
-        if resume_info.get("existing_index"):
-            print(
-                f"   - Documents already processed: {resume_info['documents_processed']}"
-            )
-            print("🔄 Resuming with existing index...")
-            existing_index = incremental_indexer.load_existing_index()
-            if existing_index:
-                print("✅ Existing index loaded successfully")
-                # Continue processing from where we left off
-                return resume_failed_build(incremental_indexer, existing_index)
-        else:
-            print(f"   - Completed batches: {len(resume_info['completed_batches'])}")
-            print(f"   - Failed batches: {len(resume_info['failed_batches'])}")
-            print(f"   - Documents processed: {resume_info['total_processed']}")
-            print("🔄 Resuming failed build...")
-            existing_index = incremental_indexer.load_existing_index()
-            if existing_index:
-                print("✅ Existing index loaded successfully")
-                # Continue processing from where we left off
-                return resume_failed_build(incremental_indexer, existing_index)
-
-    # Start fresh build
-    print("🚀 Starting fresh build with smart incremental system...")
-
-    # SMART CLEANUP: Only clean up if index is corrupted or incomplete
+    # Clean up any existing index
     index_faiss_path = os.path.join(INDEX_DIR, "index.faiss")
     index_pkl_path = os.path.join(INDEX_DIR, "index.pkl")
 
-    # Check if we have a potentially valid index
-    has_potential_index = os.path.exists(index_faiss_path) and os.path.exists(
-        index_pkl_path
-    )
-
-    if has_potential_index:
-        print("🔍 Found existing index files - checking if they're valid...")
-        try:
-            # Try to load the existing index to see if it's corrupted
-            existing_index = FAISS.load_local(INDEX_DIR, OpenAIEmbeddings())
-            print("✅ Existing index is valid - will attempt to resume from there")
-            print(
-                "💡 If you want to force a fresh build, manually delete the index files"
-            )
-            # Don't delete - preserve the potentially valid index
-        except Exception as e:
-            print(f"⚠️ Existing index appears corrupted: {e}")
-            print("🧹 Cleaning up corrupted index files...")
-            for file in ["index.faiss", "index.pkl"]:
-                file_path = os.path.join(INDEX_DIR, file)
-                if os.path.exists(file_path):
-                    try:
-                        os.remove(file_path)
-                        print(f"🗑️ Removed {file}")
-                    except Exception as cleanup_error:
-                        print(f"⚠️ Could not remove {file}: {cleanup_error}")
-    else:
-        print("🚀 No existing index found - starting fresh build")
+    for file in ["index.faiss", "index.pkl"]:
+        file_path = os.path.join(INDEX_DIR, file)
+        if os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+                print(f"🗑️ Removed existing {file}")
+            except Exception as cleanup_error:
+                print(f"⚠️ Could not remove {file}: {cleanup_error}")
 
     all_docs = []
     category_summary = {}
     blog_summary = {}
-
-    # Initialize domain classifier
-    print("🧠 Initializing Dynamic Domain Classifier...")
-    domain_classifier = DynamicDomainClassifier()
 
     # 1. PROCESS PRODUCTS
     print("\n📦 Processing Product Data...")
@@ -685,7 +267,8 @@ def build_unified_faiss_index():
         json.dump(product_type_mappings, f, indent=2)
     print(f"💾 Product type mappings saved to: {mappings_file}")
 
-    # Process products (existing logic)
+    # Process products
+    tagger = FacetTagger()
     if "main_category" in df.columns:
         unique_categories = df["main_category"].unique()
         print(f"🔍 Found product categories: {unique_categories}")
@@ -707,7 +290,7 @@ def build_unified_faiss_index():
                 "priority": 1,
             }
 
-            # Create product documents (existing logic)
+            # Create product documents
             for i, row in category_df.iterrows():
                 content_parts = []
 
@@ -789,6 +372,17 @@ def build_unified_faiss_index():
 
                 doc_content = " | ".join(content_parts)
 
+                # Tag facets dynamically (rules → similarity → LLM)
+                norm_meta = tagger.tag(
+                    str(row.get("title", "")),
+                    doc_content,
+                    {
+                        "main_category": str(row.get("main_category", "")),
+                        "sub_category": str(row.get("sub_category", "")),
+                        "brand_name": str(row.get("brand_name", "")),
+                    },
+                )
+
                 doc = Document(
                     page_content=doc_content,
                     metadata={
@@ -811,6 +405,7 @@ def build_unified_faiss_index():
                         "size": str(row.get("size", "")),
                         "style": str(row.get("style", "")),
                         "priority": 1,  # Product priority (higher than blogs)
+                        "attributes": norm_meta,
                     },
                 )
                 all_docs.append(doc)
@@ -820,43 +415,70 @@ def build_unified_faiss_index():
 
     print(f"📦 Total product documents created: {len(all_docs)}")
 
-    # 2. PROCESS BLOGS
-    print("\n📚 Processing Blog Content...")
-    blog_files = get_all_blog_files(BLOGS_DIR)
+    # 2. LOAD EXISTING CLEANED BLOGS (no processing needed)
+    print("\n📚 Loading Existing Cleaned Blog Data...")
 
-    if blog_files:
-        print(f"🔍 Processing {len(blog_files)} blog files...")
-
-        for i, blog_file in enumerate(blog_files, 1):
-            print(f"Processing blog {i}/{len(blog_files)}")
-
-            doc = process_blog_content(blog_file, domain_classifier)
-            if doc:
-                all_docs.append(doc)
-
-                # Update blog summary
-                domain = doc.metadata.get("domain", "UNKNOWN")
-                if domain not in blog_summary:
-                    blog_summary[domain] = {
-                        "count": 0,
-                        "avg_quality": 0.0,
-                        "total_quality": 0.0,
-                    }
-
-                blog_summary[domain]["count"] += 1
-                blog_summary[domain]["total_quality"] += doc.metadata.get(
-                    "quality_score", 0.0
-                )
-                blog_summary[domain]["avg_quality"] = (
-                    blog_summary[domain]["total_quality"]
-                    / blog_summary[domain]["count"]
-                )
-
-        print(
-            f"📚 Total blog documents created: {len([d for d in all_docs if d.metadata.get('content_type') == 'blog'])}"
-        )
+    # Check if cleaned blogs directory exists
+    if not os.path.exists(BLOGS_DIR):
+        print(f"⚠️ Cleaned blogs directory not found: {BLOGS_DIR}")
+        print("   Skipping blog loading - will build index with products only")
+        blog_count = 0
     else:
-        print("⚠️ No blog files found to process")
+        # Look for markdown files with cleaned blog data
+        blog_md_files = glob(os.path.join(BLOGS_DIR, "*.md"))
+
+        if blog_md_files:
+            print(f"🔍 Found {len(blog_md_files)} cleaned blog markdown files")
+
+            for md_file in blog_md_files:
+                try:
+                    with open(md_file, "r", encoding="utf-8") as f:
+                        blog_content = f.read()
+
+                    # Extract title from filename or first heading
+                    filename = os.path.basename(md_file)
+                    title = (
+                        filename.replace(".md", "")
+                        .replace("_", " ")
+                        .replace("beautifulhomes_asianpaints_com_blogs_", "")
+                        .title()
+                    )
+
+                    # Clean the content (remove markdown formatting)
+                    clean_content = clean_blog_content(blog_content)
+
+                    # Create document from cleaned blog data
+                    doc = Document(
+                        page_content=clean_content,
+                        metadata={
+                            "content_type": "blog",
+                            "filename": filename,
+                            "title": title,
+                            "file_path": md_file,
+                            "priority": 2,  # Blog priority
+                            "source": "beautifulhomes_asianpaints_com",
+                            "url": f"/blog/{filename}",
+                        },
+                    )
+                    all_docs.append(doc)
+
+                    # Update blog summary
+                    domain = "interior_design"  # Default domain
+                    if domain not in blog_summary:
+                        blog_summary[domain] = {"count": 0}
+                    blog_summary[domain]["count"] += 1
+
+                except Exception as e:
+                    print(f"⚠️ Error loading blog file {md_file}: {e}")
+                    continue
+
+            blog_count = len(
+                [d for d in all_docs if d.metadata.get("content_type") == "blog"]
+            )
+            print(f"📚 Total cleaned blog documents loaded: {blog_count}")
+        else:
+            print("⚠️ No cleaned blog markdown files found")
+            blog_count = 0
 
     # 3. CREATE UNIFIED INDEX
     print(f"\n🔧 Creating Unified Index with {len(all_docs)} total documents...")
@@ -865,7 +487,6 @@ def build_unified_faiss_index():
     product_count = len(
         [d for d in all_docs if d.metadata.get("content_type") == "product"]
     )
-    blog_count = len([d for d in all_docs if d.metadata.get("content_type") == "blog"])
 
     print(f"📊 Content Distribution:")
     print(f"  - Products: {product_count}")
@@ -876,9 +497,7 @@ def build_unified_faiss_index():
     if blog_summary:
         print(f"\n🏷️ Blog Domain Distribution:")
         for domain, info in blog_summary.items():
-            print(
-                f"  - {domain}: {info['count']} blogs (avg quality: {info['avg_quality']:.2f})"
-            )
+            print(f"  - {domain}: {info['count']} blogs")
 
     # Save unified metadata
     unified_metadata = {
@@ -888,7 +507,7 @@ def build_unified_faiss_index():
         "blog_domains": blog_summary,
         "index_info": {
             "type": "unified",
-            "description": "Unified index containing both products and blogs with dynamic domain classification",
+            "description": "Unified index containing both products and cleaned blogs",
         },
     }
 
@@ -897,20 +516,20 @@ def build_unified_faiss_index():
         json.dump(unified_metadata, f, indent=2)
     print(f"💾 Unified metadata saved to: {metadata_file}")
 
-    # Smart chunking: only split if necessary
+    # Simple chunking strategy - only split very long blogs
     print("✂️ Analyzing content for optimal chunking...")
 
     # Separate products and blogs for different chunking strategies
     product_docs = [d for d in all_docs if d.metadata.get("content_type") == "product"]
     blog_docs = [d for d in all_docs if d.metadata.get("content_type") == "blog"]
 
-    print(f"  - Products: {len(product_docs)} (usually short, no splitting needed)")
-    print(f"  - Blogs: {len(blog_docs)} (may need splitting)")
+    print(f"  - Products: {len(product_docs)} (no splitting needed)")
+    print(f"  - Blogs: {len(blog_docs)} (minimal splitting)")
 
     # Products: keep as-is (usually short)
     final_docs = product_docs.copy()
 
-    # Blogs: only split if very long (>1000 tokens) to reduce total documents
+    # Blogs: only split if very long (>1000 words) to keep total docs manageable
     if blog_docs:
         # Analyze blog lengths first
         long_blogs = []
@@ -918,20 +537,20 @@ def build_unified_faiss_index():
 
         for blog in blog_docs:
             word_count = len(blog.page_content.split())
-            if word_count > 800:  # Very long blogs only
+            if word_count > 1000:  # Only split very long blogs
                 long_blogs.append(blog)
             else:
                 short_blogs.append(blog)
 
-        print(f"  - Short blogs (≤800 words): {len(short_blogs)} (no splitting)")
-        print(f"  - Long blogs (>800 words): {len(long_blogs)} (will split)")
+        print(f"  - Short blogs (≤1000 words): {len(short_blogs)} (no splitting)")
+        print(f"  - Long blogs (>1000 words): {len(long_blogs)} (will split)")
 
         # Keep short blogs as-is
         final_docs.extend(short_blogs)
 
         # Only split very long blogs
         if long_blogs:
-            text_splitter = CharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
+            text_splitter = CharacterTextSplitter(chunk_size=800, chunk_overlap=100)
             split_long_blogs = text_splitter.split_documents(long_blogs)
             final_docs.extend(split_long_blogs)
             print(
@@ -945,35 +564,16 @@ def build_unified_faiss_index():
     print(f"✂️ Final documents for embedding: {len(final_docs)}")
     split_docs = final_docs
 
-    # Estimate API calls for transparency - HYBRID strategy with ENHANCED METADATA
-    # Your content: 5,302 products + 1,136 blogs (now with 27 metadata fields per blog)
-    product_ratio = 5302 / 6438  # 82.3%
-    blog_ratio = 1136 / 6438  # 17.7%
+    # Calculate optimal batch size for 70-80 API calls
+    target_api_calls = 75  # Sweet spot between 70-80
+    optimal_batch_size = max(1, len(split_docs) // target_api_calls)
 
-    # Hybrid batch sizing - ADJUSTED for enhanced metadata (27 fields vs 7 fields)
-    product_batch_size = 180  # Products (short content)
-    blog_batch_size = 70  # Blogs (long content + enhanced metadata) - Token-safe!
-
-    # Weighted average batch size
-    hybrid_batch_size = int(
-        (product_batch_size * product_ratio) + (blog_batch_size * blog_ratio)
-    )
-
-    estimated_api_calls = max(1, len(split_docs) // hybrid_batch_size)
-
-    print(f"📊 HYBRID Strategy Analysis (Enhanced Metadata):")
-    print(
-        f"  - Products: {product_ratio:.1%} of content → Batch size: {product_batch_size}"
-    )
-    print(
-        f"  - Blogs: {blog_ratio:.1%} of content → Batch size: {blog_batch_size} (enhanced metadata)"
-    )
-    print(f"  - Weighted batch size: {hybrid_batch_size}")
-    print(f"  - Estimated API calls: {estimated_api_calls}")
-    print(f"💰 Estimated cost: ~${estimated_api_calls * 0.01:.2f}")
-    print(
-        f"💡 Enhanced metadata impact: +{len(all_docs) * 20} additional metadata fields"
-    )
+    print(f"📊 Optimization Analysis:")
+    print(f"  - Target API calls: {target_api_calls}")
+    print(f"  - Documents: {len(split_docs)}")
+    print(f"  - Optimal batch size: {optimal_batch_size}")
+    print(f"  - Expected API calls: {len(split_docs) // optimal_batch_size}")
+    print(f"💰 Estimated cost: ~${(len(split_docs) // optimal_batch_size) * 0.01:.2f}")
 
     if OPENAI_API_KEY is None:
         raise ValueError(
@@ -983,36 +583,14 @@ def build_unified_faiss_index():
     print("🔍 Creating embeddings...")
     embeddings = OpenAIEmbeddings(openai_api_key=OPENAI_API_KEY)
 
-    # Create embeddings in batches to avoid token limits
+    # Create embeddings in batches
     vectorstore = create_embeddings_in_batches(
-        split_docs, embeddings, incremental_indexer=incremental_indexer
+        split_docs, embeddings, optimal_batch_size
     )
-
-    # Save the index with smart incremental system
-    print("💾 Saving index with smart incremental system...")
-    incremental_indexer.save_index_state(vectorstore, unified_metadata)
-    incremental_indexer.save_file_hashes()
 
     # Save the index
     vectorstore.save_local(INDEX_DIR)
     print(f"✅ Unified FAISS index saved to {INDEX_DIR}")
-
-    # Mark build as completed - use actual batch count from the function
-    vectorstore = create_embeddings_in_batches(
-        split_docs, embeddings, incremental_indexer=incremental_indexer
-    )
-
-    # Get the actual batch count from the incremental indexer
-    if incremental_indexer and hasattr(incremental_indexer, "get_build_progress"):
-        progress = incremental_indexer.get_build_progress()
-        completed_batches = progress.get("completed_batches", [])
-        final_batch_num = len(completed_batches) if completed_batches else 1
-        update_build_progress(
-            incremental_indexer, final_batch_num, "completed", len(split_docs)
-        )
-    else:
-        # Fallback if incremental indexer not available
-        update_build_progress(incremental_indexer, 1, "completed", len(split_docs))
 
     # Print final summary
     print("\n🎉 Unified Indexing completed successfully!")
@@ -1020,14 +598,156 @@ def build_unified_faiss_index():
     print(f"📦 Products: {product_count}")
     print(f"📚 Blogs: {blog_count}")
     print(f"🏷️ Blog domains: {len(blog_summary)}")
-
-    # Save domain classifier statistics
-    domain_stats = domain_classifier.get_domain_statistics()
-    domain_stats_file = os.path.join(INDEX_DIR, "domain_classifier_stats.json")
-    with open(domain_stats_file, "w") as f:
-        json.dump(domain_stats, f, indent=2)
-    print(f"💾 Domain classifier statistics saved to: {domain_stats_file}")
+    print(f"🔢 Final documents after chunking: {len(split_docs)}")
+    print(f"📞 API calls used: ~{len(split_docs) // optimal_batch_size}")
 
 
 if __name__ == "__main__":
     build_unified_faiss_index()
+
+
+def build_products_faiss_index():
+    """Build a separate FAISS index containing ONLY products."""
+    print("\n🔧 Building Products-only FAISS Index…")
+    print(f"📂 Output dir: {PRODUCTS_INDEX_DIR}")
+
+    # Clean existing products index
+    for file in ["index.faiss", "index.pkl"]:
+        file_path = os.path.join(PRODUCTS_INDEX_DIR, file)
+        if os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+                print(f"🗑️ Removed existing {file} from products index")
+            except Exception as cleanup_error:
+                print(f"⚠️ Could not remove {file}: {cleanup_error}")
+
+    excel_file = os.path.join(DATA_DIR, "BH_PD.xlsx")
+    print(f"📂 Loading product data from: {excel_file}")
+
+    try:
+        df = pd.read_excel(excel_file)
+        print(f"✅ Loaded {len(df)} product rows from Excel file")
+    except Exception as e:
+        print(f"❌ Error loading Excel file: {e}")
+        return
+
+    # Build product documents (same as unified path)
+    all_product_docs = []
+    if "main_category" in df.columns:
+        unique_categories = df["main_category"].unique()
+        for category in unique_categories:
+            if pd.isna(category):
+                continue
+            normalized_category = str(category).lower()
+            category_df = df[df["main_category"] == category].copy()
+            for i, row in category_df.iterrows():
+                parts = []
+                if "title" in row and pd.notna(row["title"]):
+                    parts.append(f"Title: {row['title']}")
+                if "pdp_header" in row and pd.notna(row["pdp_header"]):
+                    parts.append(f"Description: {row['pdp_header']}")
+                if "detailed_product_description" in row and pd.notna(
+                    row["detailed_product_description"]
+                ):
+                    parts.append(
+                        f"Detailed Description: {row['detailed_product_description']}"
+                    )
+                if "featuredImg" in row and pd.notna(row["featuredImg"]):
+                    parts.append(f"Product Image: {row['featuredImg']}")
+                if "main_category" in row and pd.notna(row["main_category"]):
+                    parts.append(f"Main Category: {row['main_category']}")
+                if "sub_category" in row and pd.notna(row["sub_category"]):
+                    parts.append(f"Sub Category: {row['sub_category']}")
+                if "primary_material" in row and pd.notna(row["primary_material"]):
+                    parts.append(f"Primary Material: {row['primary_material']}")
+                if "secondary_material" in row and pd.notna(row["secondary_material"]):
+                    parts.append(f"Secondary Material: {row['secondary_material']}")
+                if "colour" in row and pd.notna(row["colour"]):
+                    parts.append(f"Color: {row['colour']}")
+                if "size" in row and pd.notna(row["size"]):
+                    parts.append(f"Size: {row['size']}")
+                if "brand_name" in row and pd.notna(row["brand_name"]):
+                    parts.append(f"Brand: {row['brand_name']}")
+                if "style" in row and pd.notna(row["style"]):
+                    parts.append(f"Style: {row['style']}")
+                if "mrp" in row and pd.notna(row["mrp"]):
+                    parts.append(f"Price: {row['mrp']}")
+                if "discounted_price" in row and pd.notna(row["discounted_price"]):
+                    parts.append(f"Discounted Price: {row['discounted_price']}")
+                if "url" in row and pd.notna(row["url"]):
+                    parts.append(f"Product URL: {row['url']}")
+                if "warranty" in row and pd.notna(row["warranty"]):
+                    parts.append(f"Warranty: {row['warranty']}")
+
+                doc_content = " | ".join(parts)
+                # Normalize product id
+                prod_id = str(
+                    row.get("id")
+                    or row.get("product_id")
+                    or row.get("productId")
+                    or row.get("sku")
+                    or row.get("code")
+                    or ""
+                ).strip()
+                meta = {
+                    "content_type": "product",
+                    "row": i,
+                    "file": excel_file,
+                    "category": normalized_category,
+                    "main_category": str(row.get("main_category", "")),
+                    "sub_category": str(row.get("sub_category", "")),
+                    "filename": os.path.basename(excel_file),
+                    "title": str(row.get("title", "")),
+                    "price": str(row.get("mrp", "")),
+                    "url": str(row.get("url", "")),
+                    "product_image": str(row.get("featuredImg", "")),
+                    "warranty": str(row.get("warranty", "")),
+                    "brand_name": str(row.get("brand_name", "")),
+                    "primary_material": str(row.get("primary_material", "")),
+                    "secondary_material": str(row.get("secondary_material", "")),
+                    "colour": str(row.get("colour", "")),
+                    "size": str(row.get("size", "")),
+                    "style": str(row.get("style", "")),
+                    "priority": 1,
+                }
+                if prod_id:
+                    meta["product_id"] = prod_id
+
+                all_product_docs.append(
+                    Document(page_content=doc_content, metadata=meta)
+                )
+
+    print(
+        f"📦 Total product documents for products-only index: {len(all_product_docs)}"
+    )
+
+    if not all_product_docs:
+        print("⚠️ No product docs to index; aborting products-only build")
+        return
+
+    if OPENAI_API_KEY is None:
+        raise ValueError(
+            "Missing OpenAI API Key. Please set OPENAI_API_KEY in your environment."
+        )
+
+    embeddings = OpenAIEmbeddings(openai_api_key=OPENAI_API_KEY)
+
+    # Products are typically fewer and shorter; increase batch size to reduce calls
+    products_target_calls = 20  # Aim to finish in ~20 calls or fewer
+    if len(all_product_docs) == 0:
+        print("⚠️ No product docs to embed.")
+        return
+    products_batch_size = max(
+        32, math.ceil(len(all_product_docs) / products_target_calls)
+    )
+    # Cap the batch size to avoid overly large requests
+    products_batch_size = min(products_batch_size, 256)
+    print(
+        f"🔧 Products embedding plan: {len(all_product_docs)} docs, batch={products_batch_size}, expected calls≈{math.ceil(len(all_product_docs)/products_batch_size)}"
+    )
+
+    vectorstore = create_embeddings_in_batches(
+        all_product_docs, embeddings, products_batch_size
+    )
+    vectorstore.save_local(PRODUCTS_INDEX_DIR)
+    print(f"✅ Products FAISS index saved to {PRODUCTS_INDEX_DIR}")

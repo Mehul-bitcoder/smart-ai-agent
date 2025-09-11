@@ -3,24 +3,33 @@ from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import os
-from dotenv import load_dotenv
+import uuid
+from env_loader import load_environment_vars
 from rag.retriever import ExcelRetriever
-from rag.langgraph_agent import build_langgraph_agent
+from orchestrator_factory import OrchestratorFactory
+from openai_orchestrator.enhanced_retriever import EnhancedRetriever
+
+# Response type classification now handled by response_contract, response_type_classifier
 from typing import Optional
 import time
 import datetime
 
 # Setup logging for intent classification
-from logging_config import setup_intent_classification_logging
+# from logging_config import setup_intent_classification_logging
 
-# Load environment variables
-load_dotenv(".env", override=True)  # override=True ensures .env takes precedence
+# Load environment variables (ensure .env takes precedence over OS)
+load_environment_vars()
 
 # Debug flag - set to True to enable verbose logging
 DEBUG_MODE = os.getenv("DEBUG_MODE", "false").lower() == "true"
 
 # Import config after loading environment variables
-from config import get_openai_key, validate_openai_key
+from config import (
+    get_openai_key,
+    validate_openai_key,
+    ORCHESTRATOR_TYPE,
+    ORCHESTRATOR_CONFIGS,
+)
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 
@@ -39,25 +48,8 @@ async def lifespan(app: FastAPI):
     # Startup
     print("🚀 Starting backend initialization...")
 
-    # Setup intent classification logging
-    print("📝 Setting up intent classification logging...")
-    try:
-        intent_logger = setup_intent_classification_logging()
-        print("✅ Intent classification logging setup complete")
-    except Exception as e:
-        print(f"⚠️ Intent classification logging setup failed: {e}")
-
-    # Pre-initialize NER classifier for faster response times
-    print("🧠 Pre-initializing NER classifier...")
-    try:
-        from rag.intent_modules.dynamic_ner_classifier import get_dynamic_ner_classifier
-
-        ner_classifier = get_dynamic_ner_classifier()
-        print(f"✅ NER classifier pre-initialized successfully")
-        print(f"   - Loaded {len(ner_classifier.product_names)} product names")
-        print(f"   - Loaded {len(ner_classifier.brand_names)} brands")
-    except Exception as e:
-        print(f"⚠️ NER classifier pre-initialization failed: {e}")
+    # Initialize orchestrator based on configuration
+    print(f"🎯 Initializing {ORCHESTRATOR_TYPE} orchestrator...")
 
     print("🎯 Backend ready to serve requests!")
 
@@ -84,9 +76,17 @@ class ChatRequest(BaseModel):
     session_id: Optional[str] = None
 
 
-# Initialize retriever and LangGraph agent at startup
+# Initialize retriever and orchestrator at startup
 retriever = ExcelRetriever(DATA_DIR, OPENAI_API_KEY)
-langgraph_agent = build_langgraph_agent(retriever, OPENAI_API_KEY)
+enhanced_retriever = EnhancedRetriever(retriever)
+
+# Use factory to create orchestrator
+orchestrator = OrchestratorFactory.create_orchestrator(
+    ORCHESTRATOR_TYPE, ORCHESTRATOR_CONFIGS[ORCHESTRATOR_TYPE]
+)
+orchestrator.set_enhanced_retriever(enhanced_retriever)
+
+print(f"✅ {ORCHESTRATOR_TYPE.upper()} Orchestrator initialized successfully")
 
 
 def debug_log(message: str, data: any = None):
@@ -112,27 +112,28 @@ async def chat_endpoint(request: ChatRequest):
     user_message = request.message
 
     try:
-        print(f"[{timestamp}] Calling langgraph_agent...")
-        session_id = request.session_id or "default"
-        response = langgraph_agent(user_message, session_id)
-        print(f"[{timestamp}] langgraph_agent completed successfully")
+        print(f"[{timestamp}] Calling {ORCHESTRATOR_TYPE.upper()} Orchestrator...")
 
-        # Debug: Print session state after processing
-        from rag.langgraph_agent import GLOBAL_SESSION_STATES
+        # Use client-provided session_id (frontend always provides one)
+        session_id = request.session_id
+        if not session_id:
+            print(f"[{timestamp}] WARNING: No session_id provided by frontend")
+            session_id = "fallback_session"
+        else:
+            print(f"[{timestamp}] Using frontend session ID: {session_id}")
 
-        if session_id in GLOBAL_SESSION_STATES:
-            session_state = GLOBAL_SESSION_STATES[session_id]
-            print(
-                f"[{timestamp}] Session {session_id} slots: {session_state.get('slots', {})}"
-            )
-            print(
-                f"[{timestamp}] Session {session_id} history length: {len(session_state.get('conversation_history', []))}"
-            )
+        # Pass session_id for proper conversation context management (history is managed server-side)
+        orchestrator_result = orchestrator.process_query(
+            query=user_message, conversation_history="", session_id=session_id
+        )
+        print(
+            f"[{timestamp}] {ORCHESTRATOR_TYPE.upper()} Orchestrator completed successfully"
+        )
 
     except Exception as e:
         end_time = time.time()
         response_time = end_time - start_time
-        print(f"[{timestamp}] Error in langgraph_agent: {e}")
+        print(f"[{timestamp}] Error in {ORCHESTRATOR_TYPE.upper()} Orchestrator: {e}")
         print(f"[{timestamp}] Response time: {response_time:.2f} seconds")
         import traceback
 
@@ -147,100 +148,56 @@ async def chat_endpoint(request: ChatRequest):
     end_time = time.time()
     response_time = end_time - start_time
 
-    # Log response summary (not full content to avoid clutter)
-    response_type = "unknown"
-    if isinstance(response, dict):
-        response_type = response.get("type", "dict")
-    elif isinstance(response, list):
-        response_type = "list"
-    elif isinstance(response, BaseModel):
-        response_type = "BaseModel"
-    else:
-        response_type = type(response).__name__
+    # Transform orchestrator result into frontend AIResponse shape
+    ai_response = _build_frontend_response(
+        orchestrator_result, user_message, response_time, session_id
+    )
 
+    # Log response summary
     print(
-        f"[{timestamp}] Response summary: type={response_type}, time={response_time:.2f}s"
+        f"[{timestamp}] Response summary: type={ai_response['response_type']}, time={response_time:.2f}s"
     )
 
     # Debug logging (only when DEBUG_MODE is True)
-    debug_log("Full response data", response)
+    debug_log("Full AI response", ai_response)
 
-    # Ensure response is JSON-serializable
-    if isinstance(response, BaseModel):
-        response = response.model_dump()
+    return ai_response
 
-    # Check if response is already a dict (product suggestion) or string
-    if isinstance(response, dict):
-        response_type = response.get("type")
-        if response_type in [
-            "product_suggestion",
-            "knowledge_blog",  # Added to handle knowledge blog responses
-            "category_not_found",
-            "budget_constraint",
-            "clarification",
-            "error",
-            "greeting",  # Added to handle greeting responses
-            "category_list",  # Added to handle category list responses
-            "product_detail",  # Added to handle product detail responses
-            "competitor_redirect",  # Added to handle competitor redirect responses
-            "competitor_budget_redirect",  # Added to handle competitor budget redirect responses
-            "text",  # Added to handle text responses (like warranty info)
-        ]:
-            print(f"[{timestamp}] ✅ Returning {response_type}")
-            result = {"response": response, "type": response_type}
-            return result
-    elif isinstance(response, list):
-        print(f"[{timestamp}] ✅ Returning category list")
-        result = {"response": response, "type": "category_list"}
-        return result
-    else:
-        print(f"[{timestamp}] ✅ Returning text response")
-        result = {"response": response, "type": "text"}
-        return result
+
+def _build_frontend_response(
+    orchestrator_result: dict, query: str, response_time: float, session_id: str
+) -> dict:
+    """Map orchestrator payload to frontend AIResponse structure using new response contract."""
+
+    # Use the new response contract builder
+    from response_contract import build_frontend_response
+
+    return build_frontend_response(
+        orchestrator_result=orchestrator_result,
+        query=query,
+        response_time=response_time,
+        session_id=session_id,
+    )
+
+
+@app.get("/ready")
+async def readiness_check():
+    """Lightweight readiness check - just verifies server is responding"""
+    return {
+        "status": "ready",
+        "timestamp": datetime.datetime.now().isoformat(),
+        "message": "Server is ready to accept requests",
+    }
 
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint to verify system status"""
+    """Comprehensive health check endpoint to verify system status"""
     try:
-        from rag.intent_modules.dynamic_ner_classifier import get_dynamic_ner_classifier
-
-        ner_classifier = get_dynamic_ner_classifier()
-
-        return {
-            "status": "healthy",
-            "ner_classifier": {
-                "initialized": ner_classifier.is_initialized,
-                "product_names_count": len(ner_classifier.product_names),
-                "brand_names_count": len(ner_classifier.brand_names),
-                "total_queries": ner_classifier.total_queries,
-                "average_time": (
-                    ner_classifier.total_time / ner_classifier.total_queries
-                    if ner_classifier.total_queries > 0
-                    else 0
-                ),
-            },
-        }
+        orchestrator_status = orchestrator.health_check()
+        return orchestrator_status
     except Exception as e:
         return {"status": "unhealthy", "error": str(e)}
-
-
-@app.get("/debug/session/{session_id}")
-async def debug_session(session_id: str):
-    """Debug endpoint to check session state"""
-    from rag.langgraph_agent import GLOBAL_SESSION_STATES
-
-    if session_id in GLOBAL_SESSION_STATES:
-        session_state = GLOBAL_SESSION_STATES[session_id]
-        return {
-            "session_id": session_id,
-            "slots": session_state.get("slots", {}),
-            "conversation_history": session_state.get("conversation_history", []),
-            "last_prompted_slot": session_state.get("last_prompted_slot"),
-            "pending_intent": session_state.get("pending_intent"),
-        }
-    else:
-        return {"error": "Session not found"}
 
 
 @app.get("/debug/toggle")
@@ -265,135 +222,95 @@ async def debug_status():
             "openai_key_set": bool(OPENAI_API_KEY),
             "data_dir": DATA_DIR,
             "retriever_initialized": retriever is not None,
-            "langgraph_agent_initialized": langgraph_agent is not None,
+            "orchestrator_initialized": orchestrator is not None,
         },
     }
 
 
-@app.get("/analytics/intent-classification")
-async def get_intent_analytics(time_window_minutes: Optional[int] = None):
-    """Get intent classification analytics"""
-    from rag.intent_modules.intent_analytics import analytics, get_analytics_summary
-    from datetime import timedelta
-
-    if time_window_minutes:
-        time_window = timedelta(minutes=time_window_minutes)
-    else:
-        time_window = None
-
-    stats = analytics.get_statistics(time_window)
-    summary = get_analytics_summary(time_window)
+@app.get("/debug/response-contract")
+async def debug_response_contract():
+    """Get response contract information and test response building"""
+    from response_contract import ResponseType, ResponseBuilder
 
     return {
-        "summary": summary,
-        "statistics": stats,
-        "rule_based_percentage": analytics.get_rule_based_percentage(time_window),
-        "performance_comparison": analytics.get_classifier_performance_comparison(
-            time_window
+        "available_response_types": [rt.value for rt in ResponseType],
+        "response_builder_methods": [
+            method
+            for method in dir(ResponseBuilder)
+            if method.startswith("build_")
+            and callable(getattr(ResponseBuilder, method))
+        ],
+        "example_response": ResponseBuilder.build_greeting_response(
+            query="Hello",
+            intent="greeting",
+            confidence=0.9,
+            entities={},
+            main_message="Hello! How can I help you with home decoration today?",
+            response_time=0.5,
+            session_id="test",
         ),
     }
 
 
-@app.get("/analytics/export")
-async def export_analytics(time_window_minutes: Optional[int] = None):
-    """Export analytics data to JSON file"""
-    from rag.intent_modules.intent_analytics import analytics
-    from datetime import timedelta
-    import os
-
-    if time_window_minutes:
-        time_window = timedelta(minutes=time_window_minutes)
-    else:
-        time_window = None
-
-    # Create analytics directory if it doesn't exist
-    analytics_dir = os.path.join(os.path.dirname(__file__), "analytics")
-    os.makedirs(analytics_dir, exist_ok=True)
-
-    # Generate filename with timestamp
-    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"intent_analytics_{timestamp}.json"
-    filepath = os.path.join(analytics_dir, filename)
-
-    analytics.export_data(filepath, time_window)
-
-    return {
-        "message": "Analytics exported successfully",
-        "filepath": filepath,
-        "filename": filename,
-    }
-
-
-@app.get("/logs/intent-classification")
-async def get_intent_classification_logs(
-    session_id: Optional[str] = None,
-    intent: Optional[str] = None,
-    limit: Optional[int] = 100,
-):
-    """Get intent classification logs with optional filtering"""
+@app.get("/orchestrator/status")
+async def get_orchestrator_status():
+    """Get current orchestrator status and available options"""
     try:
-        from logging_config import get_intent_classification_logs
-        from datetime import datetime, timedelta
+        from orchestrator_factory import OrchestratorFactory
 
-        # Get logs from the last 24 hours by default
-        end_time = datetime.now()
-        start_time = end_time - timedelta(hours=24)
+        available_orchestrators = OrchestratorFactory.get_available_orchestrators()
+        current_orchestrator = ORCHESTRATOR_TYPE
 
-        logs = get_intent_classification_logs(
-            start_time=start_time,
-            end_time=end_time,
-            session_id=session_id,
-            intent=intent,
+        # Get health status of current orchestrator
+        current_health = orchestrator.health_check()
+
+        return {
+            "current_orchestrator": current_orchestrator,
+            "available_orchestrators": available_orchestrators,
+            "current_health": current_health,
+            "configuration": ORCHESTRATOR_CONFIGS[current_orchestrator],
+            "timestamp": datetime.datetime.now().isoformat(),
+        }
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+@app.get("/orchestrator/test/openai")
+async def test_openai_orchestrator():
+    """Test OpenAI orchestrator with a simple query"""
+    try:
+        from orchestrator_factory import OrchestratorFactory
+
+        # Create test orchestrator
+        test_orchestrator = OrchestratorFactory.create_orchestrator(
+            "openai", ORCHESTRATOR_CONFIGS["openai"]
         )
 
-        # Limit the number of logs returned
-        if limit:
-            logs = logs[-limit:]
+        # Test with simple query
+        test_query = "Hello, I need help with home decoration"
+        start_time = time.time()
 
-        return {
-            "logs": logs,
-            "total_count": len(logs),
-            "time_range": {
-                "start": start_time.isoformat(),
-                "end": end_time.isoformat(),
-            },
-            "filters": {"session_id": session_id, "intent": intent, "limit": limit},
-        }
+        try:
+            result = test_orchestrator.process_query(test_query)
+            response_time = time.time() - start_time
+
+            return {
+                "orchestrator_type": "openai",
+                "test_query": test_query,
+                "response_time": response_time,
+                "result": result,
+                "status": "success",
+            }
+        except Exception as e:
+            return {
+                "orchestrator_type": "openai",
+                "test_query": test_query,
+                "error": str(e),
+                "status": "failed",
+            }
+
     except Exception as e:
-        return {"error": f"Failed to get logs: {str(e)}"}
-
-
-@app.get("/logs/classifier-performance")
-async def get_classifier_performance_logs(limit: Optional[int] = 50):
-    """Get classifier performance logs"""
-    try:
-        from logging_config import get_intent_classification_logs
-        from datetime import datetime, timedelta
-
-        # Get logs from the last 7 days
-        end_time = datetime.now()
-        start_time = end_time - timedelta(days=7)
-
-        logs = get_intent_classification_logs(start_time=start_time, end_time=end_time)
-
-        # Filter for performance-related logs
-        performance_logs = [
-            log for log in logs if "PERFORMANCE_STATS" in log["message"]
-        ]
-
-        if limit:
-            performance_logs = performance_logs[-limit:]
-
-        return {
-            "performance_logs": performance_logs,
-            "total_count": len(performance_logs),
-            "time_range": {
-                "start": start_time.isoformat(),
-                "end": end_time.isoformat(),
-            },
-        }
-    except Exception as e:
-        return {"error": f"Failed to get performance logs: {str(e)}"}
+        return {"status": "error", "error": str(e)}
 
 
 if __name__ == "__main__":

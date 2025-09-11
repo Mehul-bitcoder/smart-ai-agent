@@ -1,24 +1,45 @@
-import React from "react";
-import { AIResponse } from "../types/ai-response";
+import React, { useState } from "react";
+import { motion } from "framer-motion";
+import { Bot, User, Edit, Copy, Check } from "lucide-react";
+import ProductResponse from "./ProductResponse";
+import ProductDetailResponse from "./ProductDetailResponse";
+import CategoryResponse from "./CategoryResponse";
+import CategoryNotFoundResponse from "./CategoryNotFoundResponse";
+import BudgetConstraintResponse from "./BudgetConstraintResponse";
+import WarrantyResponse from "./WarrantyResponse";
+import HelpClarifyResponse from "./HelpClarifyResponse";
+import KnowledgeBlogResponse from "./KnowledgeBlogResponse";
+import GreetingResponse from "./GreetingResponse";
+import CompetitorRedirectResponse from "./CompetitorRedirectResponse";
+import InvalidQueryResponse from "./InvalidQueryResponse";
+import MixedResponse from "./MixedResponse";
+import logoImage from "../assets/images/logos/asian-paint-ap-logo.png";
 
-// Define the Message interface to match what's used in App.tsx
+interface Product {
+  name: string;
+  price: string;
+  url: string;
+  featuredImg?: string;
+  discounted_price?: string;
+  discount_percentage?: string;
+  // Add metadata field for backend data
+  metadata?: {
+    product_image?: string;
+    [key: string]: any;
+  };
+}
+
 interface ProductResponseData {
   type: string;
   summary: string;
-  products: any[];
-}
-
-interface ProductDetailData {
-  type: string;
-  product_name: string;
-  details: Record<string, string>;
-  message: string;
+  products: Product[];
 }
 
 interface CategoryNotFoundData {
   type: string;
   requested_category: string;
   available_categories: string[];
+  message: string;
 }
 
 interface BudgetConstraintData {
@@ -31,6 +52,13 @@ interface BudgetConstraintData {
 interface CategoryListData {
   type: string;
   categories: string[];
+  message: string;
+}
+
+interface ProductDetailData {
+  type: string;
+  product_name: string;
+  details: Record<string, string>;
   message: string;
 }
 
@@ -58,241 +86,657 @@ interface Message {
 interface ChatMessageProps {
   message: Message;
   onCategoryClick?: (category: string) => void;
-  onActionClick?: (action: string) => void;
-  onFollowUpClick?: (question: string) => void;
+  onEditMessage?: (messageId: string, newContent: string) => void;
+  onProductSelect?: (product: any, selected: boolean) => void;
+  selectedProducts?: any[];
+  onProductViewChange?: (view: "search" | "selection" | "details") => void;
 }
 
 const ChatMessage: React.FC<ChatMessageProps> = ({
   message,
   onCategoryClick,
-  onActionClick,
-  onFollowUpClick,
+  onEditMessage,
+  onProductSelect,
+  selectedProducts,
+  onProductViewChange,
 }) => {
   const isUser = message.sender === "user";
+  const [isHovered, setIsHovered] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState(
+    typeof message.content === "string" ? message.content : ""
+  );
 
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  };
+  const handleCopy = async () => {
+    const contentToCopy =
+      typeof message.content === "string"
+        ? message.content
+        : JSON.stringify(message.content);
 
-  // Helper function to extract text content from different message types
-  const getMessageText = (): string => {
-    if (typeof message.content === "string") {
-      return message.content;
-    } else if (Array.isArray(message.content)) {
-      return message.content.join(", ");
-    } else if (
-      typeof message.content === "object" &&
-      message.content !== null
-    ) {
-      if ("message" in message.content) {
-        return message.content.message;
-      } else if ("summary" in message.content) {
-        return message.content.summary;
-      }
+    try {
+      await navigator.clipboard.writeText(contentToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy: ", err);
     }
-    return "Message received";
   };
 
-  if (isUser) {
-    // User message - simple text display
+  const handleEdit = () => {
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = () => {
+    if (onEditMessage && editContent.trim()) {
+      onEditMessage(message.id, editContent.trim());
+    }
+    setIsEditing(false);
+  };
+
+  const handleCancelEdit = () => {
+    setEditContent(typeof message.content === "string" ? message.content : "");
+    setIsEditing(false);
+  };
+
+  console.log("ChatMessage content:", message.content, typeof message.content); // Debug log
+  console.log("Is user:", isUser);
+  console.log(
+    "Content type check:",
+    typeof message.content === "object" && "type" in message.content
+  );
+
+  // Handle different response types
+  if (
+    !isUser &&
+    typeof message.content === "object" &&
+    ("type" in message.content || "response_type" in message.content)
+  ) {
+    const responseType =
+      (message.content as any).response_type || (message.content as any).type;
+    console.log("Response type in ChatMessage:", responseType);
+    console.log("Full message content:", message.content);
+    console.log("Available fields:", Object.keys(message.content));
+
+    if (responseType === "product_suggestion") {
+      console.log("Rendering ProductResponse component"); // Debug log
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <ProductResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              summary:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+              products: (
+                (message.content as any).retrieval_products ||
+                (message.content as any).products ||
+                []
+              ).map((product: any) => ({
+                name: product.title || product.name || "Unknown Product",
+                price: (product.price || 0).toString(),
+                url: product.metadata?.product_id
+                  ? `/product/${product.metadata.product_id}`
+                  : product.url || "/products",
+                featuredImg: product.metadata?.product_image || null, // Only use metadata.product_image
+                discounted_price: product.discounted_price || null,
+                discount_percentage: product.discount_percentage || null,
+                description:
+                  product.description || "Beautiful home decor product",
+                product_id:
+                  product.metadata?.product_id ||
+                  product.product_id ||
+                  `product_${Math.random()}`,
+                category: product.category || product.metadata?.category || "",
+                brand: product.metadata?.brand || "",
+                material: product.metadata?.material || "",
+                metadata: product.metadata || {},
+              })),
+            }}
+            timestamp={message.timestamp}
+            onCategoryClick={onCategoryClick}
+            userQuery={message.userQuery}
+            onProductSelect={onProductSelect}
+            selectedProducts={selectedProducts}
+            onProductViewChange={onProductViewChange}
+          />
+        </motion.div>
+      );
+    }
+
+    if (responseType === "product_detail") {
+      console.log("Rendering ProductDetailResponse component"); // Debug log
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <ProductDetailResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              product_name: (message.content as any).product_name || "",
+              details: (message.content as any).details || {},
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+            }}
+            timestamp={message.timestamp}
+          />
+        </motion.div>
+      );
+    }
+
+    if (responseType === "category_not_found") {
+      console.log("Rendering CategoryNotFoundResponse component"); // Debug log
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <CategoryNotFoundResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              requested_category:
+                (message.content as any).requested_category || "",
+              available_categories:
+                (message.content as any).available_categories || [],
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+            }}
+            timestamp={message.timestamp}
+            onCategoryClick={onCategoryClick || (() => {})}
+          />
+        </motion.div>
+      );
+    }
+
+    if (responseType === "budget_constraint") {
+      console.log("Rendering BudgetConstraintResponse component"); // Debug log
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <BudgetConstraintResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              category: (message.content as any).category || "",
+              requested_budget: (message.content as any).requested_budget || "",
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+            }}
+            timestamp={message.timestamp}
+            onCategoryClick={onCategoryClick}
+            userQuery={message.userQuery}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle help_clarify response
+    if (responseType === "help_clarify") {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <HelpClarifyResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+              suggested_actions:
+                (message.content as any).suggested_actions || [],
+              follow_up_questions:
+                (message.content as any).follow_up_questions || [],
+            }}
+            timestamp={message.timestamp}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle knowledge_blog response
+    if (responseType === "knowledge_blog") {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <KnowledgeBlogResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+              blogs:
+                (message.content as any).retrieval_blogs ||
+                (message.content as any).blogs ||
+                [],
+              suggested_actions:
+                (message.content as any).suggested_actions || [],
+            }}
+            timestamp={message.timestamp}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle greeting response
+    if (responseType === "greeting") {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <GreetingResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              message: (message.content as any).main_message || "",
+              suggested_actions:
+                (message.content as any).suggested_actions || [],
+              follow_up_questions:
+                (message.content as any).follow_up_questions || [],
+            }}
+            timestamp={message.timestamp}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle competitor_redirect response
+    if (responseType === "competitor_redirect") {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <CompetitorRedirectResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+              suggested_actions:
+                (message.content as any).suggested_actions || [],
+            }}
+            timestamp={message.timestamp}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle invalid_query response
+    if (responseType === "invalid_query") {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <InvalidQueryResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+              suggested_actions:
+                (message.content as any).suggested_actions || [],
+            }}
+            timestamp={message.timestamp}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle mixed response
+    if (responseType === "mixed") {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <MixedResponse
+            data={{
+              type:
+                (message.content as any).response_type ||
+                (message.content as any).type,
+              message:
+                (message.content as any).main_message ||
+                (message.content as any).message ||
+                "",
+              products:
+                (message.content as any).retrieval_products ||
+                (message.content as any).products ||
+                [],
+              blogs:
+                (message.content as any).retrieval_blogs ||
+                (message.content as any).blogs ||
+                [],
+              suggested_actions:
+                (message.content as any).suggested_actions || [],
+            }}
+            timestamp={message.timestamp}
+            onCategoryClick={onCategoryClick}
+          />
+        </motion.div>
+      );
+    }
+
+    // Handle clarification response
+    if (responseType === "clarification") {
+      const messageText =
+        (message.content as any).message ||
+        (message.content as any).main_message ||
+        "";
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <div className="inline-block px-5 py-3 rounded-2xl shadow-lg max-w-xs lg:max-w-md backdrop-blur-sm border bg-white/80 dark:bg-gray-800/80 text-gray-800 dark:text-gray-100 border-white/50 dark:border-gray-600/50">
+            <div className="text-sm leading-relaxed whitespace-pre-wrap font-medium">
+              {messageText}
+            </div>
+          </div>
+          <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {message.timestamp.toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </div>
+        </motion.div>
+      );
+    }
+
+    // Handle text response (like warranty info)
+    if (responseType === "text") {
+      // Check if this is warranty-related content
+      const messageText = (
+        (message.content as any).message ||
+        (message.content as any).main_message ||
+        ""
+      ).toLowerCase();
+      const warrantyKeywords = [
+        "warranty",
+        "warranties",
+        "guarantee",
+        "guaranteed",
+        "coverage",
+        "defects",
+        "manufacturing",
+        "craftsmanship",
+        "six-month",
+        "one-year",
+        "two-year",
+        "period",
+      ];
+
+      const isWarrantyRelated = warrantyKeywords.some((keyword) =>
+        messageText.includes(keyword)
+      );
+
+      if (isWarrantyRelated) {
+        console.log("Rendering WarrantyResponse component"); // Debug log
+        return (
+          <WarrantyResponse
+            data={message.content as TextResponseData}
+            timestamp={message.timestamp}
+          />
+        );
+      }
+
+      // Regular text response
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <div className="flex items-start space-x-3 chat-message-container">
+            {/* Avatar */}
+            <div className="w-8 h-8 bg-gradient-to-r from-blue-400 to-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+              <Bot className="w-4 h-4 text-white" />
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 flex-stable">
+              <div className="inline-block px-5 py-3 rounded-2xl shadow-lg max-w-xs lg:max-w-md backdrop-blur-sm border bg-white/80 dark:bg-gray-800/80 text-gray-800 dark:text-gray-100 border-white/50 dark:border-gray-600/50">
+                <div className="text-sm leading-relaxed whitespace-pre-wrap font-medium">
+                  {(message.content as any).message ||
+                    (message.content as any).main_message ||
+                    ""}
+                </div>
+              </div>
+              <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 ml-1">
+                {message.timestamp.toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+  }
+
+  // Handle category response
+  if (!isUser && Array.isArray(message.content) && onCategoryClick) {
+    console.log("Rendering CategoryResponse component"); // Debug log
     return (
-      <div className="flex justify-end mb-4">
-        <div className="bg-blue-600 text-white rounded-lg px-4 py-2 max-w-xs lg:max-w-md">
-          <p className="text-sm">{getMessageText()}</p>
-          <p className="text-xs opacity-75 mt-1">
-            {formatTime(message.timestamp)}
-          </p>
-        </div>
-      </div>
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -20 }}
+        transition={{ duration: 0.4, ease: "easeOut" }}
+        className="w-full"
+      >
+        <CategoryResponse
+          categories={message.content}
+          timestamp={message.timestamp}
+          onCategoryClick={onCategoryClick}
+        />
+      </motion.div>
     );
   }
 
-  // AI message - check if we have structured response or fallback to text
-  if (
-    typeof message.content === "object" &&
-    message.content !== null &&
-    "type" in message.content
-  ) {
-    const contentType = message.content.type;
-
-    // Handle different content types
-    if (contentType === "knowledge_blog") {
-      const content = message.content as any;
-      return (
-        <div className="flex justify-start mb-4">
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg px-4 py-2 max-w-4xl w-full border-l-4 border-blue-500">
-            <div className="mb-4">
-              <div className="flex items-center mb-3">
-                <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center mr-3">
-                  <svg
-                    className="w-5 h-5 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                    />
-                  </svg>
-                </div>
-                <h3 className="text-lg font-semibold text-blue-800">
-                  💡 Design Tips & Knowledge
-                </h3>
-              </div>
-
-              {/* Main Message */}
-              <div className="prose prose-sm max-w-none mb-4">
-                <div className="text-gray-800 leading-relaxed whitespace-pre-line">
-                  {getMessageText()}
-                </div>
-              </div>
-
-              {/* Tips Section */}
-              {content.tips && content.tips.length > 0 && (
-                <div className="mb-4">
-                  <h4 className="text-md font-semibold text-blue-700 mb-2">
-                    💡 Key Tips:
-                  </h4>
-                  <div className="grid gap-2 md:grid-cols-2">
-                    {content.tips.map((tip: any, index: number) => (
-                      <div key={index} className="flex items-start">
-                        <span className="w-5 h-5 bg-blue-200 rounded-full flex items-center justify-center mr-2 mt-0.5 text-xs text-blue-700 font-semibold">
-                          {index + 1}
-                        </span>
-                        <div className="flex-1">
-                          <h5 className="text-sm font-semibold text-gray-800 mb-1">
-                            {tip.title}
-                          </h5>
-                          <p className="text-xs text-gray-600 mb-2">
-                            {tip.description}
-                          </p>
-                          <div className="flex gap-2">
-                            <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
-                              {tip.difficulty}
-                            </span>
-                            <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
-                              {tip.time_estimate}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Suggested Actions */}
-              {content.suggested_actions &&
-                content.suggested_actions.length > 0 && (
-                  <div className="mb-4">
-                    <h4 className="text-md font-semibold text-blue-700 mb-2">
-                      🚀 Suggested Actions:
-                    </h4>
-                    <div className="flex flex-wrap gap-2">
-                      {content.suggested_actions.map(
-                        (action: string, index: number) => (
-                          <button
-                            key={index}
-                            onClick={() => onActionClick?.(action)}
-                            className="px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 text-xs rounded-full transition-colors"
-                          >
-                            {action}
-                          </button>
-                        )
-                      )}
-                    </div>
-                  </div>
-                )}
-
-              {/* Follow-up Questions */}
-              {content.follow_up_questions &&
-                content.follow_up_questions.length > 0 && (
-                  <div className="mb-4">
-                    <h4 className="text-md font-semibold text-blue-700 mb-2">
-                      ❓ Follow-up Questions:
-                    </h4>
-                    <div className="flex flex-wrap gap-2">
-                      {content.follow_up_questions.map(
-                        (question: string, index: number) => (
-                          <button
-                            key={index}
-                            onClick={() => onFollowUpClick?.(question)}
-                            className="px-3 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs rounded-full transition-colors"
-                          >
-                            {question}
-                          </button>
-                        )
-                      )}
-                    </div>
-                  </div>
-                )}
-
-              {/* Knowledge Source */}
-              {content.knowledge_source && (
-                <div className="mt-3 p-2 bg-blue-100 rounded text-xs text-blue-700">
-                  <strong>Source:</strong> {content.knowledge_source}
-                </div>
-              )}
-            </div>
-            <p className="text-xs text-blue-600 mt-2">
-              {formatTime(message.timestamp)}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    if (contentType === "product_suggestion") {
-      return (
-        <div className="flex justify-start mb-4">
-          <div className="bg-gray-100 rounded-lg px-4 py-2 max-w-4xl w-full">
-            <div className="mb-4">
-              <h3 className="text-lg font-semibold text-gray-800 mb-2">
-                Product Recommendations
-              </h3>
-              <p className="text-gray-700 mb-4">{getMessageText()}</p>
-              {/* Add product rendering logic here if needed */}
-            </div>
-            <p className="text-xs text-gray-500 mt-2">
-              {formatTime(message.timestamp)}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    if (contentType === "category_not_found") {
-      return (
-        <div className="flex justify-start mb-4">
-          <div className="bg-gray-100 rounded-lg px-4 py-2 max-w-4xl w-full">
-            <div className="mb-4">
-              <h3 className="text-lg font-semibold text-gray-800 mb-2">
-                Category Not Found
-              </h3>
-              <p className="text-gray-700 mb-4">{getMessageText()}</p>
-              {/* Add category suggestions if needed */}
-            </div>
-            <p className="text-xs text-gray-500 mt-2">
-              {formatTime(message.timestamp)}
-            </p>
-          </div>
-        </div>
-      );
-    }
-  }
-
-  // Fallback for simple text responses
+  // Handle regular text message
   return (
-    <div className="flex justify-start mb-4">
-      <div className="bg-gray-100 rounded-lg px-4 py-2 max-w-xs lg:max-w-md">
-        <p className="text-sm">{getMessageText()}</p>
-        <p className="text-xs text-gray-500 mt-1">
-          {formatTime(message.timestamp)}
-        </p>
+    <div
+      className={`flex items-start space-x-3 w-full ${
+        isUser ? "flex-row-reverse space-x-reverse" : ""
+      }`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {/* Avatar */}
+      <motion.div
+        className={`w-10 h-10 rounded-full p-2 flex items-center justify-center flex-shrink-0 shadow-lg ${
+          isUser ? "bg-custom-purple" : ""
+        }`}
+        whileHover={{ scale: 1.1, rotate: 5 }}
+        transition={{ type: "spring", stiffness: 400, damping: 10 }}
+      >
+        {isUser ? (
+          <User className="w-4 h-4 text-white" />
+        ) : (
+          <img
+            src={logoImage}
+            alt="Beautiful Homes Logo AP"
+            width="60"
+            height="75"
+            className="sm:w-20 sm:h-25"
+          />
+          // <Bot className="w-4 h-4 text-white" />
+        )}
+      </motion.div>
+
+      {/* Message Bubble */}
+      <div className={`${isUser ? "text-right" : "text-left"}`}>
+        <motion.div
+          initial={{ opacity: 0, y: 20, scale: 0.95 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -20, scale: 0.95 }}
+          transition={{
+            duration: 0.4,
+            ease: [0.25, 0.46, 0.45, 0.94],
+            type: "spring",
+            stiffness: 300,
+            damping: 30,
+          }}
+          className={`inline-block px-5 py-3 rounded-2xl shadow-lg max-w-xs lg:max-w-md backdrop-blur-sm border ${
+            isUser
+              ? "bg-custom-purple text-white border-white/20"
+              : "bg-white/80 dark:bg-gray-800/80 text-gray-800 dark:text-gray-100 border-white/50 dark:border-gray-600/50"
+          }`}
+          whileHover={{ scale: 1.02, y: -2 }}
+        >
+          {isEditing ? (
+            <div className="space-y-2">
+              <textarea
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                className="w-full p-2 text-sm bg-white/90 dark:bg-gray-700/90 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 resize-none"
+                rows={3}
+                autoFocus
+              />
+              <div className="flex space-x-2">
+                <button
+                  onClick={handleSaveEdit}
+                  className="px-3 py-1 text-xs bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
+                >
+                  Save
+                </button>
+                <button
+                  onClick={handleCancelEdit}
+                  className="px-3 py-1 text-xs bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="text-sm leading-relaxed whitespace-pre-wrap font-medium">
+              {typeof message.content === "string"
+                ? message.content
+                : typeof message.content === "object" &&
+                  ("message" in message.content ||
+                    "main_message" in message.content)
+                ? (message.content as any).message ||
+                  (message.content as any).main_message
+                : "Product data received"}
+            </div>
+          )}
+        </motion.div>
+
+        {/* Timestamp */}
+        <div
+          className={`text-xs text-gray-500 dark:text-gray-400 mt-1 ${
+            isUser ? "text-right" : "text-left"
+          }`}
+        >
+          {message.timestamp.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </div>
       </div>
+      {/* Edit and Copy Actions - Only for user messages */}
+      {isUser && isHovered && !isEditing && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 10 }}
+          transition={{ duration: 0.2 }}
+          className="flex space-x-2 flex-shrink-0"
+        >
+          {/* <button
+            onClick={handleEdit}
+            className="p-1.5 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-all duration-200"
+            title="Edit message"
+          >
+            <Edit className="w-3.5 h-3.5" />
+          </button> */}
+          <button
+            onClick={handleCopy}
+            className="p-1.5 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-all duration-200"
+            title="Copy message"
+          >
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-green-500" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </motion.div>
+      )}
     </div>
   );
 };
