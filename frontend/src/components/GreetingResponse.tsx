@@ -9,6 +9,7 @@ import {
   Lightbulb,
   Heart,
   Star,
+  MessageCircle,
 } from "lucide-react";
 
 interface GreetingData {
@@ -21,94 +22,90 @@ interface GreetingData {
 interface GreetingResponseProps {
   data: GreetingData;
   timestamp: Date;
+  onFollowUpClick?: (question: string) => void;
 }
 
 const GreetingResponse: React.FC<GreetingResponseProps> = ({
   data,
   timestamp,
+  onFollowUpClick,
 }) => {
-  const suggestedActions = data.suggested_actions || [
-    "Browse products",
-    "Get design advice",
-    "Ask questions",
-  ];
+  const followUpQuestions = data.follow_up_questions || [];
 
-  const followUpQuestions = data.follow_up_questions || [
-    "What room are you working on?",
-    "What's your style preference?",
-    "What's your budget range?",
-  ];
+  console.log("GreetingResponse rendered:", {
+    data,
+    followUpQuestions,
+    followUpQuestionsLength: followUpQuestions.length,
+  });
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: "easeOut" }}
-      className="w-full max-w-xl"
+      transition={{ duration: 0.4, ease: "easeOut" }}
+      className="w-full max-w-md"
     >
-      {/* Main Welcome Container */}
-      <div className="bg-gradient-to-br from-gradient-to-br from-amber-50 via-orange-50 to-red-50 dark:from-amber-900/20 dark:via-orange-900/20 dark:to-red-900/20 rounded-2xl p-6 shadow-lg border border-amber-200/50 dark:border-amber-700/50">
-        {/* Welcome Header */}
-        <motion.div
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 0.2 }}
-          className="text-center mb-6"
-        >
-          <div className="w-16 h-16 bg-gradient-to-r from-amber-500 to-orange-600 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Home className="w-8 h-8 text-white" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-2">
-            Welcome to Beautiful Homes! 🏠
-          </h2>
-          <p className="text-gray-600 dark:text-gray-300">
-            Your personal home decor assistant is here to help
-          </p>
-        </motion.div>
+      {/* Debug info */}
+      <div className="text-xs text-gray-500 mb-2">
+        DEBUG: Data keys: {Object.keys(data).join(", ")} | Follow-ups:{" "}
+        {followUpQuestions.length}
+      </div>
 
+      {/* Minimal Greeting Container */}
+      <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl p-4 shadow-lg border border-gray-200/50 dark:border-gray-600/50">
         {/* Main Message */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mb-6 text-center"
+          transition={{ delay: 0.1 }}
+          className="mb-4"
         >
-          <div className="text-gray-700 dark:text-gray-200 leading-relaxed whitespace-pre-wrap text-lg">
+          <div className="text-gray-700 dark:text-gray-200 leading-relaxed whitespace-pre-wrap text-sm">
             {data.message}
           </div>
         </motion.div>
 
-        {/* Follow-up Questions */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-        >
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-4 flex items-center justify-center">
-            <Heart className="w-5 h-5 mr-2 text-amber-500" />
-            Quick Start
-          </h3>
-          <div className="space-y-3">
-            {followUpQuestions.map((question, index) => (
-              <motion.div
-                key={index}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.7 + index * 0.1 }}
-                className="flex items-center space-x-3 p-4 bg-white/60 dark:bg-gray-800/60 rounded-lg border border-amber-200 dark:border-amber-700 hover:bg-white dark:hover:bg-gray-800 transition-colors cursor-pointer group"
-              >
-                <Star className="w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform" />
-                <span className="text-sm text-gray-600 dark:text-gray-300">
+        {/* Follow-up Questions as Chips */}
+        {followUpQuestions.length > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="space-y-2"
+          >
+            <div className="flex items-center space-x-2 mb-2">
+              <MessageCircle className="w-4 h-4 text-blue-500" />
+              <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
+                Quick questions:
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {followUpQuestions.map((question, index) => (
+                <motion.button
+                  key={index}
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.3 + index * 0.1 }}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => onFollowUpClick?.(question)}
+                  className="px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs rounded-full border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer"
+                >
                   {question}
-                </span>
-              </motion.div>
-            ))}
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        ) : (
+          <div className="text-red-500 text-xs">
+            DEBUG: No follow-up questions found. Length:{" "}
+            {followUpQuestions.length}
           </div>
-        </motion.div>
+        )}
       </div>
 
       {/* Timestamp */}
-      <div className="text-xs text-gray-500 dark:text-gray-400 mt-2 ml-2">
+      <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 ml-1">
         {timestamp.toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",

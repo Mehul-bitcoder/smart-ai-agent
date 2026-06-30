@@ -106,6 +106,7 @@ function App() {
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [isConversationalMode, setIsConversationalMode] = useState(false);
 
   // New state for product selection management
   const [selectedProducts, setSelectedProducts] = useState<any[]>([]);
@@ -178,7 +179,16 @@ function App() {
 
     try {
       console.log(`[SESSION] Using session ID: ${sessionId}`);
-      const response = await fetch("http://172.190.231.147:8001/chat", {
+      const endpoint = isConversationalMode
+        ? "http://127.0.0.1:8000/api/v1/conversational-chat"
+        : "http://127.0.0.1:8000/chat";
+      console.log(
+        `[MODE] Using ${
+          isConversationalMode ? "Conversational" : "Standard"
+        } mode`
+      );
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -196,11 +206,25 @@ function App() {
       const data = await response.json();
       console.log("Backend response:", data); // Debug log
 
-      // Parse the response based on the new backend structure
+      // Parse the response based on the mode and backend structure
       let parsedContent: any;
 
+      // Handle conversational mode response
+      if (isConversationalMode) {
+        console.log("Processing conversational response");
+        parsedContent = {
+          response_type: "conversational",
+          message: data.message,
+          follow_up_questions: data.follow_up_questions || [],
+          thinking: data.thinking || "",
+          confidence: data.confidence || 0,
+          sources_used: data.sources_used || [],
+          conversation_context: data.conversation_context || {},
+          products: data.products || [],
+        };
+      }
       // Check if this is the new response contract structure (has response_type)
-      if (data.response_type) {
+      else if (data.response_type) {
         console.log(
           "Processing new response contract structure:",
           data.response_type
@@ -475,6 +499,19 @@ function App() {
             />
           </div>
           <div className="flex items-center space-x-2 sm:space-x-4">
+            {/* Conversational Mode Toggle */}
+            <motion.button
+              onClick={() => setIsConversationalMode(!isConversationalMode)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
+                isConversationalMode
+                  ? "bg-blue-500 text-white shadow-lg"
+                  : "bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600"
+              }`}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              {isConversationalMode ? "🧠 Conversational" : "🤖 Standard"}
+            </motion.button>
             <DarkModeToggle isDark={isDark} onToggle={toggleTheme} />
             <motion.div
               className="hidden sm:flex items-center space-x-2 text-sm text-gray-500 dark:text-gray-400"
@@ -534,6 +571,11 @@ function App() {
                   onProductSelect={handleProductSelection}
                   selectedProducts={selectedProducts}
                   onProductViewChange={handleProductViewChange}
+                  onFollowUpClick={(question) => {
+                    // Send follow-up question as a new message
+                    setInputValue(question);
+                    handleSendMessage();
+                  }}
                 />
               ))}
             </AnimatePresence>

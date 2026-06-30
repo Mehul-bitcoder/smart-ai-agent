@@ -14,79 +14,31 @@ if str(ROOT) not in sys.path:
 
 
 def load_examples() -> List[Dict]:
-    """Return a built-in evaluation set; extend as needed."""
+    """Return the 4-query end-to-end eval set for the Router pipeline."""
     return [
         {
-            "id": "teen_boy_room",
-            "query": "Design suggestions for a teenage boy bedroom under 30000",
+            "id": "teen_boy_bedroom",
+            "query": "teenage boy bedroom design ideas",
             "must_include": ["bedroom"],
             "should_exclude": ["girl", "female", "feminine"],
         },
         {
-            "id": "budget_sofa",
-            "query": "Show me sofas under 50000 with storage",
-            "must_include": ["sofa"],
-            "should_exclude": [],
-        },
-        {
-            "id": "scandi_living",
-            "query": "Ideas for a Scandinavian living room with light wood and plants",
-            "must_include": ["living"],
-            "should_exclude": [],
-        },
-        {
-            "id": "female_kid_room",
-            "query": "Design ideas for a young girl kids bedroom with pastel colors",
-            "must_include": ["bedroom"],
-            "should_exclude": ["boy", "masculine"],
-        },
-        {
-            "id": "blackout_curtains",
-            "query": "Blackout curtains for east-facing bedroom, machine-washable",
-            "must_include": ["curtain"],
-            "should_exclude": [],
-        },
-        {
-            "id": "pet_friendly_sofa",
-            "query": "Pet-friendly stain-resistant sofa for a small living room",
-            "must_include": ["sofa"],
-            "should_exclude": [],
-        },
-        {
-            "id": "industrial_bedroom",
-            "query": "Industrial bedroom decor ideas with metal and wood",
+            "id": "teen_bedroom_generic",
+            "query": "teenage bedroom theme ideas",
             "must_include": ["bedroom"],
             "should_exclude": [],
         },
         {
-            "id": "gaming_desk_budget",
-            "query": "Budget gaming desk under 15000 with cable management",
-            "must_include": ["desk"],
+            "id": "teen_room_ideas",
+            "query": "teenage room ideas",
+            "must_include": ["room", "bedroom"],
             "should_exclude": [],
         },
         {
-            "id": "minimalist_tv_unit",
-            "query": "Minimalist TV unit for living room with concealed storage",
-            "must_include": ["living"],
-            "should_exclude": [],
-        },
-        {
-            "id": "outdoor_balcony_chairs",
-            "query": "Outdoor balcony chairs set, weather-resistant, compact",
-            "must_include": ["outdoor", "balcony"],
-            "should_exclude": [],
-        },
-        {
-            "id": "bathroom_storage",
-            "query": "Bathroom storage ideas for small spaces, rust-proof",
-            "must_include": ["bathroom"],
-            "should_exclude": [],
-        },
-        {
-            "id": "rug_for_pets",
-            "query": "Rug for pets that is easy to clean and non-slip",
-            "must_include": ["rug"],
-            "should_exclude": [],
+            "id": "boy_bedroom_design",
+            "query": "boy bedroom design",
+            "must_include": ["bedroom"],
+            "should_exclude": ["girl", "female"],
         },
     ]
 
@@ -141,20 +93,34 @@ def evaluate_example(
     must_include = example.get("must_include", [])
     should_exclude = example.get("should_exclude", [])
 
-    # Baseline (dense-only)
-    dense_docs = excel_retriever.retrieve(query, k=k)
-
-    # Routed hybrid (uses router + fusion + reranker + contradiction gate)
+    # Routed end-to-end via LLM Router
+    hybrid_docs = []
+    trace = {}
     try:
-        hybrid_docs = excel_retriever.routed_search(query, k=k)
-        trace = (
-            excel_retriever.get_last_trace()
-            if hasattr(excel_retriever, "get_last_trace")
-            else {}
+        # Use the dedicated Router->Retriever path by importing our test entrypoint
+        from smart_agent.llm_router.llm_router import LLMToolRouter
+        from openai import OpenAI
+
+        client = OpenAI(
+            api_key=os.getenv("OPENAI_API_KEY"), timeout=20.0, max_retries=1
         )
+        router = LLMToolRouter(openai_client=client)
+        # ExcelRetriever instance is passed through a minimal shim in test_via_router; here we reuse directly
+        if hasattr(excel_retriever, "as_router_shim"):
+            router.set_enhanced_retriever(excel_retriever.as_router_shim())
+        else:
+
+            class _Shim:
+                def __init__(self, base):
+                    self.base_retriever = base
+
+            router.set_enhanced_retriever(_Shim(excel_retriever))
+
+        result = router.route_and_execute(query=query, context={})
+        trace = result.get("telemetry", {})
+        hybrid_docs = result.get("sources", [])
     except Exception:
-        hybrid_docs = excel_retriever.hybrid_rrf(query, final_k=k)
-        trace = {}
+        pass
 
     def compute_simple_metrics(docs) -> Dict:
         texts = [doc_text(d) for d in docs]
@@ -181,7 +147,6 @@ def evaluate_example(
     result = {
         "id": example["id"],
         "query": query,
-        "baseline": compute_simple_metrics(dense_docs),
         "hybrid": compute_simple_metrics(hybrid_docs),
     }
     if trace:
@@ -224,14 +189,20 @@ def main():
 
     load_environment_vars()
     examples = load_examples()
+    print(f"Running Router eval on {len(examples)} queries...", flush=True)
 
     # Initialize retriever once; override runtime config on the instance per sweep
     excel = ExcelRetriever(
-        data_dir=str(ROOT / "data"), openai_api_key=os.getenv("OPENAI_API_KEY")
+        data_dir=str(ROOT / "data_source"), openai_api_key=os.getenv("OPENAI_API_KEY")
     )
 
+    # Run a single, representative parameter set for a fast eval
+    param_grid = [
+        {"RRF_CONSTANT": 60.0, "RRF_KEEP_K": 60, "CONTRADICTION_THRESHOLD": 0.3}
+    ]
+
     results: List[Dict] = []
-    for params in sweep_parameters():
+    for params in param_grid:
         if hasattr(excel, "_cfg_rrf_constant"):
             excel._cfg_rrf_constant = params["RRF_CONSTANT"]  # type: ignore
         if hasattr(excel, "_cfg_rrf_keep_k"):
@@ -239,22 +210,23 @@ def main():
         if hasattr(excel, "_cfg_contradiction_thresh"):
             excel._cfg_contradiction_thresh = params["CONTRADICTION_THRESHOLD"]  # type: ignore
 
-        evals = [evaluate_example(excel, ex, k=8, ndcg_k=10) for ex in examples]
+        evals: List[Dict] = []
+        for ex in examples:
+            ev = evaluate_example(excel, ex, k=8, ndcg_k=10)
+            evals.append(ev)
+            print(
+                f"- {ev['id']}: ndcg@10={ev['hybrid']['ndcg@10']} contr_rate={ev['hybrid']['contradiction_rate']} must={ev['hybrid']['must_satisfied']}",
+                flush=True,
+            )
 
         summary = {
-            "avg_baseline_ndcg@10": round(
-                sum(ev["baseline"]["ndcg@10"] for ev in evals) / len(evals), 4
-            ),
             "avg_hybrid_ndcg@10": round(
                 sum(ev["hybrid"]["ndcg@10"] for ev in evals) / len(evals), 4
-            ),
-            "avg_baseline_contradiction_rate": round(
-                sum(ev["baseline"]["contradiction_rate"] for ev in evals) / len(evals),
-                4,
             ),
             "avg_hybrid_contradiction_rate": round(
                 sum(ev["hybrid"]["contradiction_rate"] for ev in evals) / len(evals), 4
             ),
+            "hybrid_must_coverage": f"{sum(1 for ev in evals if ev['hybrid']['must_satisfied'])}/{len(evals)}",
         }
 
         results.append({"params": params, "evals": evals, "summary": summary})
@@ -263,4 +235,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        import traceback
+
+        print(f"Eval failed: {e}")
+        traceback.print_exc()

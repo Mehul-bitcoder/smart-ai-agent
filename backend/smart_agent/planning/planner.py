@@ -12,10 +12,17 @@ class SmartPlanner:
     """
 
     def create_plan(self, query: str, context: Dict[str, Any]) -> ExecutionPlan:
+        """Create a plan. If the analyzer (context) indicates greeting/help intents,
+        short-circuit to a minimal plan for fast response.
+        """
+        # Always begin with a routing step. The executor will short-circuit
+        # greeting/help intents, or provide cached analysis for downstream.
         steps: List[ExecutionStep] = [
+            ExecutionStep("route", {"query": query}),
             ExecutionStep("analyze", {"query": query}),
             ExecutionStep("retrieve", {}),
             ExecutionStep("respond", {}),
+            ExecutionStep("followup", {}),
             ExecutionStep("validate", {}),
         ]
         return ExecutionPlan(steps=steps, metadata={"version": "v0.1"})

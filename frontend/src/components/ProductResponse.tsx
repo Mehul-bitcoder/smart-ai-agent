@@ -1,10 +1,7 @@
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Sparkles, CheckCircle } from "lucide-react";
+import { motion } from "framer-motion";
 import ProductCard from "./ProductCard";
-import BudgetSuggestion from "./BudgetSuggestion";
 import ProductSelectionManager from "./ProductSelectionManager";
-import logoImage from "../assets/images/logos/asian-paint-ap-logo.png";
 import {
   Carousel,
   CarouselContent,
@@ -298,145 +295,115 @@ const ProductResponse: React.FC<ProductResponseProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="flex flex-col items-start chat-message-container w-full max-w-full overflow-hidden"
+      exit={{ opacity: 0, y: -12 }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
+      className="w-full max-w-full"
     >
-      {/* Avatar */}
-      <div className="flex flex-col sm:flex-row items-start gap-3 chat-message-container w-full max-w-full overflow-hidden">
-        <div className="w-10 h-10 rounded-full p-2 flex items-center justify-center flex-shrink-0 shadow-lg">
-          <img
-            src={logoImage}
-            alt="Beautiful Homes Logo AP"
-            width="60"
-            height="75"
-            className="sm:w-20 sm:h-25 object-contain"
-          />
-        </div>
-        {/* Summary */}
-        <div className="bg-white dark:bg-gray-800 rounded-2xl px-4 py-3 shadow-sm border border-gray-100 dark:border-gray-700 mb-4 max-w-full overflow-hidden flex-1 min-w-0">
-          <div className="flex items-center space-x-2 mb-2">
-            <Sparkles className="w-4 h-4 text-primary-500 flex-shrink-0" />
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">
-              Product Suggestions
-            </span>
-          </div>
-          <div className="text-sm leading-relaxed text-gray-800 dark:text-gray-200 break-words">
-            {data.message ||
-              data.summary ||
-              "Here are some products that match your request:"}
-          </div>
-        </div>
+      {/* Compact Header */}
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          Products
+        </span>
+        {data.products.length > 0 && (
+          <button
+            onClick={handleEnterSelectionMode}
+            className="text-xs text-blue-600 dark:text-blue-300 hover:underline"
+          >
+            Select
+          </button>
+        )}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 flex-stable w-full max-w-full overflow-hidden">
-        {/* Products Display */}
-        {data.products.length > 0 ? (
-          <div className="mb-3 content-stable max-w-full overflow-hidden">
-            {shouldUseCarousel ? (
-              <div className="w-full overflow-hidden px-2">
-                <ProductCarousel
-                  products={data.products.map(transformProductData)}
-                  onProductSelect={handleProductSelect}
-                  selectedProducts={selectedProducts}
-                />
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 max-w-full overflow-hidden px-2 sm:px-0">
-                {data.products.map((backendProduct, index) => {
-                  const product = transformProductData(backendProduct);
-                  const isSelected = selectedProducts.some(
-                    (p) => p.product_id === product.product_id
-                  );
+      {/* Optional one-line summary */}
+      {(data.message || data.summary) && (
+        <div className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+          {data.message || data.summary}
+        </div>
+      )}
 
-                  return (
-                    <ProductCard
-                      key={product.product_id || index}
-                      product={product}
-                      index={index}
-                      isSelected={isSelected}
-                      onSelect={(product, selected) => {
-                        if (selected) {
-                          handleProductSelect(product);
-                        }
-                      }}
-                      showSelection={true}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="bg-gradient-to-r from-yellow-50 to-orange-50 dark:from-yellow-900/20 dark:to-orange-900/20 rounded-2xl p-6 border border-yellow-200 dark:border-yellow-700/50 mb-3">
-            <div className="text-center">
-              <div className="w-16 h-16 bg-gradient-to-r from-yellow-400 to-orange-400 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg
-                  className="w-8 h-8 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
-                  />
-                </svg>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-2">
-                No Products Found
-              </h3>
-              <p className="text-gray-600 dark:text-gray-300 mb-4">
-                {data.message ||
-                  data.summary ||
-                  "We couldn't find any products matching your criteria."}
-              </p>
-              <div className="space-y-4">
-                <div className="flex flex-wrap gap-2 justify-center">
-                  <button
-                    onClick={() =>
-                      onCategoryClick && onCategoryClick("show me all products")
-                    }
-                    className="px-4 py-2 bg-custom-purple hover:bg-custom-purple-dark text-white rounded-lg text-sm font-medium transition-colors duration-200"
-                  >
-                    Show All Products
-                  </button>
-                </div>
+      {/* Products Display */}
+      {data.products.length > 0 ? (
+        <div className="mb-2">
+          {shouldUseCarousel ? (
+            <div className="w-full overflow-hidden">
+              <ProductCarousel
+                products={data.products.map(transformProductData)}
+                onProductSelect={handleProductSelect}
+                selectedProducts={selectedProducts}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {data.products.map((backendProduct, index) => {
+                const product = transformProductData(backendProduct);
+                const isSelected = selectedProducts.some(
+                  (p) => p.product_id === product.product_id
+                );
 
-                {/* Budget Suggestions */}
-                {originalBudget && (
-                  <BudgetSuggestion
-                    originalBudget={originalBudget}
-                    onBudgetSelect={(newBudget) => {
-                      if (onCategoryClick) {
-                        const categoryMatch = userQuery?.match(
-                          /(bedside\s*table|sofa|curtain|rug|fabric)/i
-                        );
-                        const category = categoryMatch
-                          ? categoryMatch[1]
-                          : "products";
-                        onCategoryClick(`show me ${category} ${newBudget}`);
+                return (
+                  <ProductCard
+                    key={product.product_id || index}
+                    product={product}
+                    index={index}
+                    isSelected={isSelected}
+                    onSelect={(product, selected) => {
+                      if (selected) {
+                        handleProductSelect(product);
                       }
                     }}
+                    showSelection={true}
                   />
-                )}
-              </div>
+                );
+              })}
             </div>
-          </div>
-        )}
-
-        {/* Timestamp */}
-        <div className="text-xs text-gray-500 dark:text-gray-400 text-left">
-          {timestamp.toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
+          )}
         </div>
+      ) : (
+        <div className="rounded-xl p-4 border border-yellow-200 dark:border-yellow-700/40 bg-yellow-50/50 dark:bg-yellow-900/10">
+          <div className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+            {data.message ||
+              data.summary ||
+              "We couldn't find any products matching your criteria."}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() =>
+                onCategoryClick && onCategoryClick("show me all products")
+              }
+              className="px-3 py-1.5 text-xs bg-custom-purple hover:bg-custom-purple-dark text-white rounded-md"
+            >
+              Show All Products
+            </button>
+            {originalBudget && (
+              <button
+                onClick={() => {
+                  if (onCategoryClick) {
+                    const categoryMatch = userQuery?.match(
+                      /(bedside\s*table|sofa|curtain|rug|fabric)/i
+                    );
+                    const category = categoryMatch
+                      ? categoryMatch[1]
+                      : "products";
+                    onCategoryClick(`show me ${category} ${originalBudget}`);
+                  }
+                }}
+                className="px-3 py-1.5 text-xs bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-md"
+              >
+                Try Budget {originalBudget}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Timestamp */}
+      <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+        {timestamp.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
       </div>
     </motion.div>
   );

@@ -13,6 +13,7 @@ import GreetingResponse from "./GreetingResponse";
 import CompetitorRedirectResponse from "./CompetitorRedirectResponse";
 import InvalidQueryResponse from "./InvalidQueryResponse";
 import MixedResponse from "./MixedResponse";
+import ConversationalResponse from "./StreamingConversationalResponse";
 import logoImage from "../assets/images/logos/asian-paint-ap-logo.png";
 
 interface Product {
@@ -90,6 +91,7 @@ interface ChatMessageProps {
   onProductSelect?: (product: any, selected: boolean) => void;
   selectedProducts?: any[];
   onProductViewChange?: (view: "search" | "selection" | "details") => void;
+  onFollowUpClick?: (question: string) => void;
 }
 
 const ChatMessage: React.FC<ChatMessageProps> = ({
@@ -99,6 +101,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   onProductSelect,
   selectedProducts,
   onProductViewChange,
+  onFollowUpClick,
 }) => {
   const isUser = message.sender === "user";
   const [isHovered, setIsHovered] = useState(false);
@@ -145,6 +148,19 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
     "Content type check:",
     typeof message.content === "object" && "type" in message.content
   );
+  console.log(
+    "Response type check:",
+    typeof message.content === "object" && "response_type" in message.content
+  );
+
+  if (typeof message.content === "object" && message.content) {
+    console.log("Message content keys:", Object.keys(message.content));
+    console.log(
+      "Message content response_type:",
+      (message.content as any).response_type
+    );
+    console.log("Message content type:", (message.content as any).type);
+  }
 
   // Handle different response types
   if (
@@ -157,6 +173,59 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
     console.log("Response type in ChatMessage:", responseType);
     console.log("Full message content:", message.content);
     console.log("Available fields:", Object.keys(message.content));
+
+    // Handle conversational response
+    if (responseType === "conversational") {
+      console.log("Rendering StreamingConversationalResponse component"); // Debug log
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <ConversationalResponse
+            data={{
+              message: (message.content as any).message || "",
+              follow_up_questions:
+                (message.content as any).follow_up_questions || [],
+              thinking: (message.content as any).thinking || "",
+              confidence: (message.content as any).confidence || 0,
+              sources_used: (message.content as any).sources_used || [],
+              conversation_context:
+                (message.content as any).conversation_context || {},
+            }}
+            onQuestionClick={(question) => {
+              // Handle question click - you can implement this to send the question as a new message
+              console.log("Question clicked:", question);
+            }}
+          />
+          {/* If backend included products in conversational response, render as product suggestions */}
+          {Array.isArray((message.content as any).products) &&
+            (message.content as any).products.length > 0 && (
+              <div className="mt-4">
+                <ProductResponse
+                  data={{
+                    type: "product_suggestion",
+                    summary:
+                      (message.content as any).main_message ||
+                      (message.content as any).message ||
+                      "Here are some products that match your request:",
+                    products: (message.content as any).products,
+                  }}
+                  timestamp={message.timestamp}
+                  onCategoryClick={onCategoryClick}
+                  userQuery={message.userQuery}
+                  onProductSelect={onProductSelect}
+                  selectedProducts={selectedProducts}
+                  onProductViewChange={onProductViewChange}
+                />
+              </div>
+            )}
+        </motion.div>
+      );
+    }
 
     if (responseType === "product_suggestion") {
       console.log("Rendering ProductResponse component"); // Debug log
@@ -366,6 +435,19 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
 
     // Handle greeting response
     if (responseType === "greeting") {
+      const content = message.content as any;
+      const followUpQuestions =
+        content.enhancements?.follow_up_questions ||
+        content.follow_up_questions ||
+        [];
+
+      console.log("Greeting response detected:", {
+        responseType,
+        content,
+        followUpQuestions,
+        enhancements: content.enhancements,
+      });
+
       return (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -376,16 +458,50 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
         >
           <GreetingResponse
             data={{
-              type:
-                (message.content as any).response_type ||
-                (message.content as any).type,
-              message: (message.content as any).main_message || "",
-              suggested_actions:
-                (message.content as any).suggested_actions || [],
-              follow_up_questions:
-                (message.content as any).follow_up_questions || [],
+              type: content.response_type || content.type,
+              message: content.message || content.main_message || "",
+              suggested_actions: content.suggested_actions || [],
+              follow_up_questions: followUpQuestions,
             }}
             timestamp={message.timestamp}
+            onFollowUpClick={onFollowUpClick}
+          />
+        </motion.div>
+      );
+    }
+
+    // TEMPORARY: Force greeting response for testing
+    if (
+      responseType === "greeting" ||
+      (typeof message.content === "object" &&
+        message.content &&
+        (message.content as any).message &&
+        (message.content as any).message.includes("Welcome"))
+    ) {
+      console.log("FORCED GREETING RESPONSE FOR TESTING");
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="w-full"
+        >
+          <GreetingResponse
+            data={{
+              type: "greeting",
+              message:
+                (message.content as any).message ||
+                "Hello! Welcome to our home decor assistant.",
+              suggested_actions: [],
+              follow_up_questions: [
+                "What room are you focusing on?",
+                "Do you have a particular style in mind?",
+                "What is your budget for this project?",
+              ],
+            }}
+            timestamp={message.timestamp}
+            onFollowUpClick={onFollowUpClick}
           />
         </motion.div>
       );

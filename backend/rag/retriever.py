@@ -13,6 +13,13 @@ from pydantic import SecretStr
 import json
 import sys
 from pathlib import Path
+from smart_agent.memory.store import SessionMemory
+
+try:
+    from config.feature_flags import SMART_SEARCH_ENABLED, SMART_SEARCH_OBSERVABILITY
+except Exception:
+    SMART_SEARCH_ENABLED = True
+    SMART_SEARCH_OBSERVABILITY = True
 
 # Ensure we can import env loader and other backend modules when executed in tests
 backend_root = Path(__file__).resolve().parent.parent
@@ -40,6 +47,20 @@ class ExcelRetriever:
             openai_api_key = os.getenv("OPENAI_API_KEY")
 
         self.openai_api_key = openai_api_key
+        # Separate indices for blogs and products
+        self.blogs_index_dir = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)), "data_source", "faiss_blogs"
+        )
+        self.blogs_index_path = os.path.join(self.blogs_index_dir, "index.faiss")
+        self.blogs_store_path = os.path.join(self.blogs_index_dir, "index.pkl")
+
+        self.products_index_dir = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)), "data_source", "faiss_products"
+        )
+        self.products_index_path = os.path.join(self.products_index_dir, "index.faiss")
+        self.products_store_path = os.path.join(self.products_index_dir, "index.pkl")
+
+        # Legacy unified index paths (for backward compatibility)
         self.index_dir = os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "data_source", "faiss_index"
         )
@@ -48,12 +69,10 @@ class ExcelRetriever:
         self.category_summary_path = os.path.join(
             self.index_dir, "category_summary.json"
         )
-        # Separate products index
-        self.products_index_dir = os.path.join(
-            os.path.dirname(os.path.dirname(__file__)), "data_source", "faiss_products"
-        )
 
-        print("Looking for FAISS index at:", self.index_path)
+        # Prefer rebuilt split indices; fall back to legacy
+        print("Looking for Blogs FAISS index at:", self.blogs_index_path)
+        print("Looking for Products FAISS index at:", self.products_index_path)
         self.retriever = self._load_retriever()
         self.categories = self._load_categories()
         self.product_type_mappings = self._load_product_type_mappings()
@@ -64,25 +83,36 @@ class ExcelRetriever:
         except Exception:
             InMemoryBM25Retriever = None  # type: ignore
 
+        # Optional BM25 corpus build (disabled by default; guarded to avoid syntax/indent issues)
         self._bm25 = None
-        if InMemoryBM25Retriever is not None:
-            # Build a lightweight corpus from a sample of documents
-            try:
-                sample_docs = self.retriever.get_relevant_documents("*", k=1000)
-            except Exception:
-                sample_docs = []
-            corpus_texts = []
-            for d in sample_docs:
-                text = getattr(d, "page_content", None)
-                if isinstance(text, str) and len(text) > 0:
-                    corpus_texts.append(text)
-
-            try:
-                self._bm25 = InMemoryBM25Retriever(corpus_texts)
-                if not self._bm25.is_ready():
-                    self._bm25 = None
-            except Exception:
-                self._bm25 = None
+        try:
+            if InMemoryBM25Retriever is not None:
+                sample_k = 0
+                try:
+                    sample_k = int(os.getenv("BM25_BUILD_SAMPLE_K", "0"))
+                except Exception:
+                    sample_k = 0
+                corpus_texts: list[str] = []
+                if sample_k > 0:
+                    try:
+                        sample_docs = self.retriever.get_relevant_documents(
+                            "*", k=sample_k
+                        )
+                    except Exception:
+                        sample_docs = []
+                    for d in sample_docs:
+                        text = getattr(d, "page_content", None)
+                        if isinstance(text, str) and len(text) > 0:
+                            corpus_texts.append(text)
+                if corpus_texts:
+                    try:
+                        self._bm25 = InMemoryBM25Retriever(corpus_texts)
+                        if not self._bm25.is_ready():
+                            self._bm25 = None
+                    except Exception:
+                        self._bm25 = None
+        except Exception:
+            self._bm25 = None
 
         # Config flags and optional advanced components
         try:
@@ -207,59 +237,142 @@ class ExcelRetriever:
                 "OPENAI_API_KEY not set. Provide it or ensure .env is loaded via load_environment_vars()."
             )
 
-        # Prefer enhanced embeddings with caching and retries
+        # Use enhanced embeddings with disk cache
         try:
-            from rag.enhanced_openai_embeddings import EnhancedOpenAIEmbeddings
+            from .enhanced_openai_embeddings import EnhancedOpenAIEmbeddings
 
             enhanced = EnhancedOpenAIEmbeddings(
+                cache_dir=os.getenv(
+                    "EMBEDDING_CACHE_DIR",
+                    str(
+                        Path(__file__).parent.parent
+                        / "data_source"
+                        / "faiss_index"
+                        / "embedding_cache"
+                    ),
+                ),
                 model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
-                cache_dir=os.path.join(self.index_dir, "embedding_cache"),
             )
-            # LangChain FAISS currently expects an Embeddings instance, not a custom wrapper
+            # langchain FAISS expects an object with same interface; use underlying embeddings for index load
             embeddings = enhanced.embeddings
-        except Exception as e:
-            print(f"Enhanced embeddings failed: {e}, using standard embeddings")
-            # Fallback to standard embeddings (env-based auth)
+        except Exception:
             embeddings = OpenAIEmbeddings(
                 model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
             )
 
-        if os.path.exists(self.index_path) and os.path.exists(self.store_path):
+        # Load separate blog index
+        if os.path.exists(self.blogs_index_path) and os.path.exists(
+            self.blogs_store_path
+        ):
             print("Loading FAISS index (blogs) from disk...")
             blogs_vs = FAISS.load_local(
-                self.index_dir, embeddings, allow_dangerous_deserialization=True
+                self.blogs_index_dir, embeddings, allow_dangerous_deserialization=True
             )
             self.blog_retriever = blogs_vs.as_retriever()
+            print(f"✅ Blog index loaded: {blogs_vs.index.ntotal} documents")
 
-            # Try to load products store if present
+            # Build a BM25 corpus once from the full FAISS docstore (title + content)
             try:
-                products_faiss = os.path.join(self.products_index_dir, "index.faiss")
-                products_pkl = os.path.join(self.products_index_dir, "index.pkl")
-                if os.path.exists(products_faiss) and os.path.exists(products_pkl):
-                    print("Loading FAISS index (products) from disk...")
-                    products_vs = FAISS.load_local(
-                        self.products_index_dir,
-                        embeddings,
-                        allow_dangerous_deserialization=True,
-                    )
-                    self.product_retriever = products_vs.as_retriever()
-                else:
-                    print(
-                        "Products FAISS not found, product search will fallback to blogs index"
-                    )
-                    self.product_retriever = self.blog_retriever
-            except Exception as e:
-                print(
-                    f"Products index load failed: {e}; falling back to blogs retriever"
-                )
-                self.product_retriever = self.blog_retriever
+                self._bm25 = None
+                self._bm25_docs = []  # type: ignore[attr-defined]
+                self._bm25_corpus = []  # type: ignore[attr-defined]
 
-            # Backward-compat: keep single retriever for legacy calls
-            return self.blog_retriever
+                docstore = getattr(blogs_vs, "docstore", None)
+                index_to_ids = getattr(blogs_vs, "index_to_docstore_id", None)
+                id_to_docs = {}
+                if docstore is not None:
+                    # Common LC InMemoryDocstore stores docs in _dict
+                    store_dict = getattr(docstore, "_dict", None)
+                    if isinstance(store_dict, dict) and store_dict:
+                        id_to_docs = store_dict
+                    else:
+                        # Some variants expose .store
+                        store = getattr(docstore, "store", None)
+                        if isinstance(store, dict) and store:
+                            id_to_docs = store
+
+                ordered_docs = []
+                if isinstance(index_to_ids, dict) and id_to_docs:
+                    for _, doc_id in sorted(index_to_ids.items(), key=lambda x: x[0]):
+                        d = id_to_docs.get(doc_id)
+                        if d is not None:
+                            ordered_docs.append(d)
+                else:
+                    # Fallback: pull many docs via blank similarity
+                    try:
+                        ordered_docs = blogs_vs.similarity_search(
+                            "", k=blogs_vs.index.ntotal
+                        )
+                    except Exception:
+                        ordered_docs = []
+
+                self._bm25_docs = ordered_docs  # type: ignore[attr-defined]
+                for d in self._bm25_docs:
+                    title = str(getattr(d, "metadata", {}).get("title", ""))
+                    content = d.page_content or ""
+                    self._bm25_corpus.append(f"{title} \n {content}")  # type: ignore[attr-defined]
+
+                try:
+                    from .bm25_retriever import InMemoryBM25Retriever
+
+                    bm25 = InMemoryBM25Retriever(self._bm25_corpus)  # type: ignore[arg-type]
+                    if bm25.is_ready():
+                        self._bm25 = bm25
+                        print(f"✅ BM25 corpus built: {len(self._bm25_corpus)} chunks")
+                    else:
+                        print("⚠️  BM25 not available; continuing without lexical union")
+                except Exception as e:
+                    print(f"⚠️  BM25 build failed: {e}")
+                    self._bm25 = None
+            except Exception as e:
+                print(f"⚠️  BM25 initialization error: {e}")
+                self._bm25 = None
         else:
-            raise FileNotFoundError(
-                f"FAISS index not found in {self.index_dir}. Please run 'python backend/build_index.py' to build the index before starting the server."
+            print("❌ Blog index not found, falling back to unified index")
+            if os.path.exists(self.index_path) and os.path.exists(self.store_path):
+                print("Loading unified FAISS index as fallback...")
+                unified_vs = FAISS.load_local(
+                    self.index_dir, embeddings, allow_dangerous_deserialization=True
+                )
+                self.blog_retriever = unified_vs.as_retriever()
+            else:
+                raise RuntimeError("No blog index found")
+
+        # Load separate product index
+        if os.path.exists(self.products_index_path) and os.path.exists(
+            self.products_store_path
+        ):
+            print("Loading FAISS index (products) from disk...")
+            products_vs = FAISS.load_local(
+                self.products_index_dir,
+                embeddings,
+                allow_dangerous_deserialization=True,
             )
+            self.product_retriever = products_vs.as_retriever()
+            print(f"✅ Product index loaded: {products_vs.index.ntotal} documents")
+        else:
+            print("❌ Product index not found, falling back to blog index")
+            self.product_retriever = self.blog_retriever
+
+        # Backward-compat: keep single retriever for legacy calls
+        return self.blog_retriever
+
+    def preload_cross_encoder(self) -> None:
+        """Eagerly load the cross-encoder reranker to avoid first-request latency."""
+        try:
+            from sentence_transformers.cross_encoder import CrossEncoder  # type: ignore
+
+            if not hasattr(self, "_cross_encoder") or self._cross_encoder is None:
+                self._cross_encoder = CrossEncoder(
+                    getattr(
+                        self,
+                        "_cfg_reranker_model",
+                        "cross-encoder/ms-marco-MiniLM-L-6-v2",
+                    )
+                )
+        except Exception:
+            # Best-effort; keep lazy load fallback
+            pass
 
     def _load_categories(self):
         """Load category information directly from the saved summary."""
@@ -556,9 +669,20 @@ class ExcelRetriever:
         print(f"Router decision: {route} for query: {query}")
         try:
             if route == "SPEC":
-                # Bias weights towards BM25 for SPEC
-                self._current_bm25_weight = getattr(self, "_cfg_spec_bm25_w", 0.6)
-                self._current_dense_weight = getattr(self, "_cfg_spec_dense_w", 0.4)
+                # Adaptive weights with memory fallback to configured defaults
+                try:
+                    mem = SessionMemory.get()
+                    w = mem.get_route_weights("SPEC")
+                    self._current_bm25_weight = float(
+                        w.get("bm25", getattr(self, "_cfg_spec_bm25_w", 0.6))
+                    )
+                    self._current_dense_weight = float(
+                        w.get("dense", getattr(self, "_cfg_spec_dense_w", 0.4))
+                    )
+                except Exception:
+                    # Bias weights towards BM25 for SPEC
+                    self._current_bm25_weight = getattr(self, "_cfg_spec_bm25_w", 0.6)
+                    self._current_dense_weight = getattr(self, "_cfg_spec_dense_w", 0.4)
                 # Capture must-haves
                 self._last_trace["must_haves"] = self._extract_must_haves_from_query(
                     query
@@ -572,9 +696,22 @@ class ExcelRetriever:
                         getattr(self, "_last_relaxed_facets", [])
                     )
             else:
-                # Bias weights towards Dense for STYLE
-                self._current_bm25_weight = getattr(self, "_cfg_style_bm25_w", 0.4)
-                self._current_dense_weight = getattr(self, "_cfg_style_dense_w", 0.6)
+                # Adaptive weights with memory fallback to configured defaults
+                try:
+                    mem = SessionMemory.get()
+                    w = mem.get_route_weights("STYLE")
+                    self._current_bm25_weight = float(
+                        w.get("bm25", getattr(self, "_cfg_style_bm25_w", 0.4))
+                    )
+                    self._current_dense_weight = float(
+                        w.get("dense", getattr(self, "_cfg_style_dense_w", 0.6))
+                    )
+                except Exception:
+                    # Bias weights towards Dense for STYLE
+                    self._current_bm25_weight = getattr(self, "_cfg_style_bm25_w", 0.4)
+                    self._current_dense_weight = getattr(
+                        self, "_cfg_style_dense_w", 0.6
+                    )
                 docs = self.hybrid_rrf(
                     query, final_k=max(k, getattr(self, "_cfg_reranker_input_k", 40))
                 )
@@ -583,7 +720,10 @@ class ExcelRetriever:
             if getattr(self, "_cfg_reranker_enabled", False) and docs:
                 try:
                     rerank_n = min(
-                        len(docs), getattr(self, "_cfg_reranker_input_k", 40)
+                        len(docs),
+                        getattr(
+                            self, "_cfg_reranker_input_k", 15
+                        ),  # Reduced from 40 to 15 for performance
                     )
                     top_candidates = docs[:rerank_n]
                     scores = self._rerank_scores(query, top_candidates)
@@ -949,11 +1089,140 @@ class ExcelRetriever:
 
         return False
 
+    def _apply_semantic_category_boost(self, docs, query):
+        """
+        Apply semantic category boosting to prioritize relevant product categories.
+        This fixes the issue where 'rug' queries return lights instead of rugs.
+        """
+        # Define category keywords mapping
+        category_keywords = {
+            "rugs": ["rug", "carpet", "floor covering", "dhurrie", "mat"],
+            "furniture": [
+                "furniture",
+                "chair",
+                "table",
+                "sofa",
+                "bed",
+                "cabinet",
+                "desk",
+                "dresser",
+            ],
+            "lights": ["light", "lamp", "lighting", "fixture", "bulb", "led"],
+            "bath": ["bath", "bathroom", "shower", "toilet", "basin", "faucet", "tap"],
+            "furnishing": ["fabric", "textile", "upholstery", "curtain", "drape"],
+        }
+
+        # Extract query intent (what category is the user looking for)
+        query_lower = query.lower()
+        target_categories = []
+
+        for category, keywords in category_keywords.items():
+            for keyword in keywords:
+                if keyword in query_lower:
+                    target_categories.append(category)
+                    break
+
+        print(
+            f"Debug - Detected target categories from query '{query}': {target_categories}"
+        )
+
+        # If no specific category detected, return as-is
+        if not target_categories:
+            return docs
+
+        # Score and sort documents based on category relevance
+        scored_docs = []
+        for doc in docs:
+            main_cat = doc.metadata.get("main_category", "").lower()
+            sub_cat = doc.metadata.get("sub_category", "").lower()
+
+            # Calculate category boost score
+            boost_score = 0.0
+
+            # High boost for exact main category match
+            for target_cat in target_categories:
+                if target_cat == main_cat or target_cat in main_cat:
+                    boost_score += 10.0
+                elif target_cat in sub_cat:
+                    boost_score += 5.0
+
+                # Additional boost for keyword matches in title/content
+                title = doc.metadata.get("title", "").lower()
+                content = doc.page_content.lower()
+
+                for keyword in category_keywords.get(target_cat, []):
+                    if keyword in title:
+                        boost_score += 3.0
+                    elif keyword in content:
+                        boost_score += 1.0
+
+            scored_docs.append((doc, boost_score))
+
+        # Sort by boost score (descending) and take top results
+        scored_docs.sort(key=lambda x: x[1], reverse=True)
+
+        # Debug: Show top scored documents
+        print("Debug - Top 5 category-boosted results:")
+        for i, (doc, score) in enumerate(scored_docs[:5]):
+            title = doc.metadata.get("title", "No title")[:50]
+            main_cat = doc.metadata.get("main_category", "No category")
+            print(f"  {i+1}. {title} (category: {main_cat}, boost: {score:.1f})")
+
+        # Return just the documents in boosted order
+        return [doc for doc, score in scored_docs]
+
     def search_products(self, query: str, category: str = None, k: int = 5):
         """
         Search product content with improved content type detection.
         """
         try:
+            # Route via LLM Contextual Search when enabled
+            if SMART_SEARCH_ENABLED:
+                try:
+                    from .llm_contextual_search import LLMContextualSearch
+
+                    llm_search = LLMContextualSearch(
+                        self.product_retriever, self.openai_api_key
+                    )
+                    # Plan first (LLM and/or heuristics), then execute
+                    plan = llm_search.search(query, k=k)
+                    exec_result = llm_search.execute_plan(plan, k=k)
+                    results = exec_result.get("exact_products", [])
+
+                    if SMART_SEARCH_OBSERVABILITY:
+                        print(
+                            f"[LLMContextualSearch] Route={exec_result.get('used_route','?')} Query='{query}' -> {len(results)} results"
+                        )
+                        if exec_result.get("is_showing_alternatives"):
+                            print(
+                                "[LLMContextualSearch] ⚠️  Showing alternatives (no exact matches)"
+                            )
+                            cats = plan.get("alternative_categories") or []
+                            if cats:
+                                print("  Alternatives:")
+                                for c in cats[:5]:
+                                    print(
+                                        f"    - {c.get('main_category','?')} > {c.get('sub_category','?')}"
+                                    )
+                        for i, d in enumerate(results[:5]):
+                            m = getattr(d, "metadata", {}) or {}
+                            print(
+                                f"  {i+1}. {m.get('title','No title')} | {m.get('main_category','?')} | {m.get('sub_category','?')}"
+                            )
+
+                    return results
+                except Exception as e:
+                    print(f"[LLMContextualSearch] Fallback to legacy due to error: {e}")
+                    # Fallback to SmartSearch
+                    try:
+                        from .smart_search import SmartSearch
+
+                        smart = SmartSearch(self.product_retriever)
+                        results = smart.search(query, k=k)
+                        return results
+                    except Exception as e2:
+                        print(f"[SmartSearch] Also failed: {e2}")
+
             # Build search query
             if category:
                 search_query = f"{category} {query}"
@@ -995,6 +1264,144 @@ class ExcelRetriever:
                 f"Debug - Filtered to {len(product_docs)} product docs using improved detection"
             )
 
+            # Expand candidates by running category-prefixed queries when intent implies a category
+            try:
+                query_lower_for_expand = (query or "").lower()
+                category_keywords = {
+                    "rugs": ["rug", "carpet", "floor covering", "dhurrie", "mat"],
+                    "furniture": [
+                        "furniture",
+                        "chair",
+                        "table",
+                        "sofa",
+                        "bed",
+                        "cabinet",
+                        "desk",
+                        "dresser",
+                    ],
+                    "lights": ["light", "lamp", "lighting", "fixture", "bulb", "led"],
+                    "bath": [
+                        "bath",
+                        "bathroom",
+                        "shower",
+                        "toilet",
+                        "basin",
+                        "faucet",
+                        "tap",
+                    ],
+                    "furnishing": [
+                        "fabric",
+                        "textile",
+                        "upholstery",
+                        "curtain",
+                        "drape",
+                    ],
+                }
+
+                implied_categories = []
+                for cat, keys in category_keywords.items():
+                    if any(k in query_lower_for_expand for k in keys):
+                        implied_categories.append(cat)
+
+                if implied_categories:
+                    prefixed_queries = [f"{cat} {query}" for cat in implied_categories]
+                    extra_docs = []
+                    for pq in prefixed_queries:
+                        try:
+                            ed = self.product_retriever.get_relevant_documents(
+                                pq, k=k * 2
+                            )
+                            extra_docs.extend(ed)
+                        except Exception:
+                            pass
+
+                    # Merge unique docs by product_id or title to avoid heavy duplicates
+                    seen = set()
+                    merged = []
+                    for d in list(product_docs) + extra_docs:
+                        meta = getattr(d, "metadata", {}) or {}
+                        key = (
+                            meta.get("product_id")
+                            or meta.get("id")
+                            or meta.get("title")
+                        )
+                        if key and key not in seen:
+                            seen.add(key)
+                            merged.append(d)
+                    product_docs = merged
+
+                    print(
+                        f"Debug - After category-prefixed expansion, candidates: {len(product_docs)}"
+                    )
+            except Exception as _:
+                # Non-fatal; continue with existing docs
+                pass
+
+            # Apply semantic category boosting for better relevance
+            product_docs = self._apply_semantic_category_boost(product_docs, query)
+
+            # Trend-aware rerank: boost by global signals on brand/style/category/color/price_bucket
+            try:
+                mem = SessionMemory.get()
+                boosts = mem.get_global_trend_boosts()
+
+                def score_with_trends(doc):
+                    meta = getattr(doc, "metadata", {}) or {}
+                    score = 0.0
+
+                    # normalize helpers
+                    def norm(x):
+                        return (
+                            str(x).strip().lower()
+                            if isinstance(x, str)
+                            else (str(x).lower() if x is not None else "")
+                        )
+
+                    # brand
+                    b = norm(meta.get("brand_name"))
+                    score += boosts.get("brand", {}).get(b, 0.0)
+                    # style
+                    s = norm(meta.get("style"))
+                    score += boosts.get("style", {}).get(s, 0.0)
+                    # category
+                    c = norm(meta.get("category"))
+                    score += boosts.get("category", {}).get(c, 0.0)
+                    # room_type
+                    r = norm(meta.get("end_use")) or norm(meta.get("room_type"))
+                    score += boosts.get("room_type", {}).get(r, 0.0)
+                    # color
+                    col = norm(meta.get("colour")) or norm(meta.get("color"))
+                    score += boosts.get("color", {}).get(col, 0.0)
+                    # price bucket (derive simple buckets if raw price present)
+                    pb = norm(meta.get("price_bucket"))
+                    if not pb:
+                        try:
+                            p = float(
+                                str(
+                                    meta.get("price", "")
+                                    .replace(",", "")
+                                    .replace("₹", "")
+                                    .replace("rs.", "")
+                                    .strip()
+                                )
+                            )
+                            if p > 0:
+                                if p < 2000:
+                                    pb = "low"
+                                elif p < 5000:
+                                    pb = "mid"
+                                else:
+                                    pb = "high"
+                        except Exception:
+                            pb = ""
+                    if pb:
+                        score += boosts.get("price_bucket", {}).get(pb, 0.0)
+                    return score
+
+                product_docs = sorted(product_docs, key=score_with_trends, reverse=True)
+            except Exception:
+                pass
+
             # Return top k product results
             return product_docs[:k]
 
@@ -1002,19 +1409,343 @@ class ExcelRetriever:
             print(f"Error searching products: {e}")
             return []
 
-    def search_knowledge(self, query: str, k: int = 5):
+    def search_knowledge(
+        self,
+        query: str,
+        k: int = 5,
+        attributes: dict | None = None,
+        paraphrases: list[str] | None = None,
+        terms: dict | None = None,
+    ):
         """
-        Search blog content with improved content type filtering.
+        Semantic, attribute-aware retrieval with simple multi-view fusion.
+
+        - Accepts optional attributes/paraphrases/terms from the Router
+        - Runs dense similarity for multiple query views and fuses via RRF
+        - Backward compatible if extra params are None
         """
         try:
-            # Get all relevant documents
-            all_docs = self.retriever.get_relevant_documents(query, k=k * 2)
+            vectorstore = getattr(self.blog_retriever, "vectorstore", None)
+            if vectorstore is None:
+                # Fallback to retriever if vectorstore is unavailable
+                return self.blog_retriever.get_relevant_documents(query, k=k)
 
-            # Use improved blog detection
-            blog_docs = [doc for doc in all_docs if self._is_blog_document(doc)]
+            def attributes_to_text(
+                attrs: dict | None, term_buckets: dict | None
+            ) -> str:
+                if not attrs and not term_buckets:
+                    return ""
+                parts: list[str] = []
+                if isinstance(attrs, dict):
+                    for key, val in attrs.items():
+                        if val is None:
+                            continue
+                        if isinstance(val, (list, tuple)):
+                            if len(val) == 0:
+                                continue
+                            parts.append(f"{key}: {', '.join(map(str, val))}")
+                        else:
+                            parts.append(f"{key}: {val}")
+                if isinstance(term_buckets, dict):
+                    for bucket in ("must_have", "nice_to_have", "avoid"):
+                        vals = term_buckets.get(bucket)
+                        if vals:
+                            if isinstance(vals, (list, tuple)):
+                                parts.append(f"{bucket}: {', '.join(map(str, vals))}")
+                            else:
+                                parts.append(f"{bucket}: {vals}")
+                return "; ".join(parts)
 
-            # Return top k blog results
-            return blog_docs[:k]
+            # Build multi-view queries
+            query_views: list[str] = []
+            if query:
+                query_views.append(query)
+            attr_text = attributes_to_text(attributes, terms)
+            if attr_text:
+                query_views.append(attr_text)
+            if paraphrases:
+                for p in paraphrases[:4]:
+                    if isinstance(p, str) and len(p) > 0:
+                        query_views.append(p)
+            if not query_views:
+                query_views = [query]
+
+            # Collect dense candidates per view
+            per_view_results: list[list] = []
+            dense_k = max(200, k * 40)
+            for qv in query_views:
+                try:
+                    docs = vectorstore.similarity_search(qv, k=dense_k)
+                except Exception:
+                    docs = []
+                per_view_results.append(docs)
+
+            # RRF fusion
+            c = 60.0
+            scores: dict[str, float] = {}
+            best_doc_by_key: dict[str, object] = {}
+
+            def doc_key(d) -> str:
+                meta = getattr(d, "metadata", {}) or {}
+                fn = str(
+                    meta.get("filename") or meta.get("id") or meta.get("title") or ""
+                )
+                src = str(meta.get("source") or "")
+                return f"{fn}::{src}"
+
+            for view_docs in per_view_results:
+                for rank, d in enumerate(view_docs, start=1):
+                    key = doc_key(d)
+                    score = 1.0 / (rank + c)
+                    scores[key] = scores.get(key, 0.0) + score
+                    if key not in best_doc_by_key:
+                        best_doc_by_key[key] = d
+
+            fused = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+            candidate_keys = []
+            candidate_docs = []
+            # Start with dense candidates (already fused across views)
+            for k_, _ in fused[: max(k, 600)]:
+                candidate_keys.append(k_)
+                candidate_docs.append(best_doc_by_key[k_])
+
+            # Union BM25 candidates from the full corpus built at init (if available)
+            try:
+                if (
+                    getattr(self, "_bm25", None) is not None
+                    and getattr(self, "_bm25_docs", None) is not None
+                ):
+                    bm25_k = max(300, k * 60)
+                    top_indices = self._bm25.top_n_indices(query, k=bm25_k)  # type: ignore[attr-defined]
+                    for i in top_indices:
+                        if 0 <= i < len(self._bm25_docs):  # type: ignore[attr-defined]
+                            d = self._bm25_docs[i]
+                            meta = getattr(d, "metadata", {}) or {}
+                            fn = str(
+                                meta.get("filename")
+                                or meta.get("id")
+                                or meta.get("title")
+                                or ""
+                            )
+                            src = str(meta.get("source") or "")
+                            key = f"{fn}::{src}"
+                            if key not in scores:
+                                scores[key] = 0.0
+                                best_doc_by_key[key] = d
+                                candidate_keys.append(key)
+                                candidate_docs.append(d)
+            except Exception:
+                pass
+
+            # Backstop: always union in top results from the exact original query view
+            if query_views:
+                try:
+                    oq_docs = vectorstore.similarity_search(
+                        query_views[0], k=max(10, k)
+                    )
+                except Exception:
+                    oq_docs = []
+                for d in oq_docs:
+                    meta = getattr(d, "metadata", {}) or {}
+                    fn = str(
+                        meta.get("filename")
+                        or meta.get("id")
+                        or meta.get("title")
+                        or ""
+                    )
+                    src = str(meta.get("source") or "")
+                    key = f"{fn}::{src}"
+                    if key not in scores:
+                        # give them a conservative base score so they can be considered in alignment
+                        scores[key] = 0.0
+                        best_doc_by_key[key] = d
+                        candidate_keys.append(key)
+                        candidate_docs.append(d)
+
+            # Optional attribute-to-doc alignment using embeddings (generic, no hardcoding)
+            attr_text_full = attributes_to_text(attributes, terms)
+            if attr_text_full:
+                try:
+                    from langchain_openai import OpenAIEmbeddings
+                    import math
+
+                    emb = OpenAIEmbeddings(
+                        model=os.getenv(
+                            "OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"
+                        )
+                    )
+
+                    def cosine(a: list[float], b: list[float]) -> float:
+                        if not a or not b or len(a) != len(b):
+                            return 0.0
+                        dot = sum(x * y for x, y in zip(a, b))
+                        na = math.sqrt(sum(x * x for x in a))
+                        nb = math.sqrt(sum(y * y for y in b))
+                        if na == 0 or nb == 0:
+                            return 0.0
+                        return dot / (na * nb)
+
+                    attr_emb = emb.embed_query(attr_text_full)
+
+                    # Build longer descriptors so key phrases (e.g., Teenage Guys Room Ideas) are seen
+                    doc_descs: list[str] = []
+                    for d in candidate_docs:
+                        title = str(getattr(d, "metadata", {}).get("title", ""))
+                        snippet = (d.page_content or "")[:1200]
+                        doc_descs.append(f"{title}. {snippet}")
+
+                    doc_embs = emb.embed_documents(doc_descs)
+
+                    # Term buckets for generic bonuses/penalties
+                    must_terms = []
+                    avoid_terms = []
+                    explicit_audience = False
+                    audience_targets: list[str] = []
+                    if isinstance(terms, dict):
+                        mt = terms.get("must_have")
+                        at = terms.get("avoid")
+                        if isinstance(mt, (list, tuple)):
+                            must_terms = [str(x).lower() for x in mt]
+                        if isinstance(at, (list, tuple)):
+                            avoid_terms = [str(x).lower() for x in at]
+                    # Determine if Router set a concrete audience (guards penalties/floors)
+                    aud = None
+                    if isinstance(attributes, dict):
+                        aud = attributes.get("audience")
+                        # treat any explicit audience value as signal
+                        if isinstance(aud, (list, tuple)) and len(aud) > 0:
+                            explicit_audience = True
+                            audience_targets = [str(x).lower() for x in aud]
+                        elif isinstance(aud, str) and aud.strip():
+                            explicit_audience = True
+                            audience_targets = [aud.lower()]
+
+                    # Combine scores with alignment and generic adjustments
+                    gamma = float(os.getenv("ALIGNMENT_WEIGHT", "0.6"))
+                    # Tighten audience alignment gate when audience is present to reduce mismatches
+                    # Default slightly positive threshold; can be tuned via env
+                    align_min = float(os.getenv("ALIGNMENT_MIN", "0.12"))
+                    must_bonus = float(os.getenv("MUST_HAVE_BONUS", "0.15"))
+                    avoid_pen = float(os.getenv("AVOID_PENALTY", "0.2"))
+                    combined: list[tuple[float, object]] = []
+                    align_by_doc: dict[object, float] = {}
+                    for i, d in enumerate(candidate_docs):
+                        key = candidate_keys[i]
+                        rrf_score = scores.get(key, 0.0)
+                        align = cosine(attr_emb, doc_embs[i])
+                        align_by_doc[d] = float(align)
+                        # Text for term checks
+                        title = str(getattr(d, "metadata", {}).get("title", "")).lower()
+                        content = (d.page_content or "").lower()
+                        text = title + "\n" + content
+                        # Bonuses and penalties
+                        bonus = 0.0
+                        if must_terms and any(t in text for t in must_terms):
+                            bonus += must_bonus
+                        # Apply avoid penalties only when audience is explicitly set
+                        if (
+                            explicit_audience
+                            and avoid_terms
+                            and any(t in text for t in avoid_terms)
+                        ):
+                            bonus -= avoid_pen
+
+                        # Note: no hardcoded audience/age boosts. Generic bonuses come only from Router-provided terms.
+
+                        final = rrf_score + gamma * align + bonus
+                        combined.append((final, d))
+
+                    combined.sort(key=lambda x: x[0], reverse=True)
+                    reranked = [d for _, d in combined]
+                    # Attach alignment scores to document metadata for downstream evidence
+                    for d in reranked:
+                        try:
+                            meta = getattr(d, "metadata", None)
+                            if isinstance(meta, dict):
+                                meta["alignment"] = float(align_by_doc.get(d, 0.0))
+                        except Exception:
+                            pass
+
+                    # Optional: drop very low-alignment docs if requested
+                    if explicit_audience and align_min > 0.0:
+                        # Recompute alignments map for filtering
+                        # Note: reuse doc_embs
+                        keep: list[object] = []
+                        for i, d in enumerate(candidate_docs):
+                            a = cosine(attr_emb, doc_embs[i])
+                            if a >= align_min:
+                                keep.append(d)
+                        # Preserve order from combined
+                        ordered_keep = [d for d in reranked if d in keep]
+                        final_docs = ordered_keep[:k] if ordered_keep else reranked[:k]
+                    else:
+                        final_docs = reranked[:k]
+
+                    # Apply contradiction filtering (fast path only; LLM gated by env)
+                    try:
+                        if attributes and final_docs:
+                            if self._schema_contradiction is None:
+                                from .schema_contradiction_checker import (
+                                    SchemaContradictionChecker,
+                                )
+
+                                self._schema_contradiction = (
+                                    SchemaContradictionChecker()
+                                )
+
+                            filtered_docs = []
+                            for doc in final_docs:
+                                score = self._schema_contradiction.score(
+                                    attributes, doc
+                                )
+                                if score < self._cfg_contradiction_thresh:
+                                    filtered_docs.append(doc)
+
+                            if filtered_docs:
+                                final_docs = filtered_docs
+                                print(
+                                    f"[retrieval] contradiction filter: {len(reranked)} -> {len(final_docs)} docs"
+                                )
+                    except Exception as e:
+                        print(f"[retrieval] contradiction filtering failed: {e}")
+                        pass
+
+                    return final_docs
+                except Exception as _:
+                    # If alignment fails, fall back to RRF-only
+                    pass
+
+            # Fallback: pure candidate slice
+            final_docs = candidate_docs[: max(k, 10)]
+
+            # Apply contradiction filtering as final step (fast path only; LLM gated by env)
+            try:
+                if attributes and final_docs:
+                    if self._schema_contradiction is None:
+                        from .schema_contradiction_checker import (
+                            SchemaContradictionChecker,
+                        )
+
+                        self._schema_contradiction = SchemaContradictionChecker()
+
+                    filtered_docs = []
+                    for doc in final_docs:
+                        score = self._schema_contradiction.score(attributes, doc)
+                        if score < self._cfg_contradiction_thresh:
+                            filtered_docs.append(doc)
+
+                    # Only use filtered results if we still have enough documents
+                    if filtered_docs:
+                        final_docs = filtered_docs
+                        print(
+                            f"[retrieval] contradiction filter: {len(candidate_docs)} -> {len(final_docs)} docs"
+                        )
+            except Exception as e:
+                print(f"[retrieval] contradiction filtering failed: {e}")
+                # Fail gracefully - use unfiltered results
+                pass
+
+            return final_docs
 
         except Exception as e:
             print(f"Error searching knowledge: {e}")

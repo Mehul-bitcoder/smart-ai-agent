@@ -313,6 +313,101 @@ class ContextManager:
             "intents": intents,
         }
 
+    def get_conversation_history(self) -> List[Dict[str, Any]]:
+        """Get conversation history as list of dictionaries for router context"""
+        history = []
+        for turn in self.conversation_history[-5:]:  # Last 5 turns
+            history.append(
+                {
+                    "timestamp": turn.timestamp,
+                    "user_query": turn.user_query,
+                    "intent": turn.intent,
+                    "entities": turn.entities,
+                    "response": turn.response,
+                    "evidence_used": turn.evidence_used,
+                    "products_suggested": turn.products_suggested,
+                }
+            )
+        return history
+
+    def extract_entities(self, query: str) -> Dict[str, Any]:
+        """Extract entities from query for router context"""
+        # Simple entity extraction - can be enhanced later
+        entities = {}
+        query_lower = query.lower()
+
+        # Room types
+        room_patterns = {
+            "living_room": ["living room", "lounge", "sitting room"],
+            "bedroom": [
+                "bedroom",
+                "master bedroom",
+                "guest room",
+                "teenage boy room",
+                "boy room",
+            ],
+            "kitchen": ["kitchen", "cooking area"],
+            "bathroom": ["bathroom", "washroom", "toilet"],
+            "dining": ["dining room", "dining area"],
+        }
+
+        for room_type, patterns in room_patterns.items():
+            if any(pattern in query_lower for pattern in patterns):
+                entities["room_type"] = room_type
+                break
+
+        # Style preferences
+        style_patterns = {
+            "modern": ["modern", "contemporary", "minimalist"],
+            "traditional": ["traditional", "classic", "vintage"],
+            "scandinavian": ["scandinavian", "nordic", "hygge"],
+            "bohemian": ["bohemian", "boho", "eclectic"],
+        }
+
+        for style, patterns in style_patterns.items():
+            if any(pattern in query_lower for pattern in patterns):
+                entities["style"] = style
+                break
+
+        # Budget constraints
+        import re
+
+        budget_patterns = [
+            r"under\s+(\d+)",
+            r"below\s+(\d+)",
+            r"less\s+than\s+(\d+)",
+            r"budget\s+(\d+)",
+            r"(\d+)\s*[kK]",
+        ]
+
+        for pattern in budget_patterns:
+            match = re.search(pattern, query_lower)
+            if match:
+                amount = int(match.group(1))
+                if "k" in pattern or "K" in pattern:
+                    amount *= 1000
+                entities["budget"] = amount
+                break
+
+        return entities
+
+    def add_interaction(self, query: str, response: Dict[str, Any]) -> None:
+        """Add interaction for router context"""
+        # Extract basic info from response
+        intent = response.get("intent", "unknown")
+        entities = response.get("entities", {})
+        response_text = response.get("message", "")
+
+        # Add turn using existing method
+        self.add_turn(
+            user_query=query,
+            intent=intent,
+            entities=entities,
+            response=response_text,
+            evidence_used=[],
+            products_suggested=[],
+        )
+
     def propagate_entities(self, current_entities: Dict[str, Any]) -> Dict[str, Any]:
         """
         Propagate entities from previous queries to the current query if the current query is incomplete.

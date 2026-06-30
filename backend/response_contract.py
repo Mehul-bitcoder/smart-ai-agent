@@ -1,114 +1,206 @@
 """
-Response Contract - Backend to Frontend Communication
-
-This module defines the exact structure of responses that the backend sends to the frontend,
-ensuring consistent communication and proper rendering of different response types.
+Streamlined Response Contract for Agentic RAG System
+Backend to Frontend Communication - Eliminates duplicates, supports all agentic features.
 """
 
-from typing import Dict, Any, List, Union, Optional
+from typing import Dict, Any, List, Optional
 from dataclasses import dataclass
 from enum import Enum
 
 
 class ResponseType(str, Enum):
-    """Valid response types that the frontend can render"""
+    """Streamlined response types based on intent and content"""
 
-    # Product-related responses
-    PRODUCT_SUGGESTION = "product_suggestion"
-    PRODUCT_DETAIL = "product_detail"
-
-    # Knowledge and advice responses
-    KNOWLEDGE_BLOG = "knowledge_blog"
-    DESIGN_ADVICE = "design_advice"
-
-    # Interactive responses
-    CLARIFICATION = "clarification"
-    GREETING = "greeting"
-
-    # Mixed content responses
-    MIXED = "mixed"
-
-    # Fallback responses
-    TEXT = "text"
-    ERROR = "error"
-
-    # Special responses
-    CATEGORY_NOT_FOUND = "category_not_found"
-    BUDGET_CONSTRAINT = "budget_constraint"
-    CATEGORY_LIST = "category_list"
-    WARRANTY_INFO = "warranty_info"
-    HELP_CLARIFY = "help_clarify"
-    COMPETITOR_REDIRECT = "competitor_redirect"
-    INVALID_QUERY = "invalid_query"
+    # Core response types aligned with intents (SIMPLIFIED)
+    BLOG_ADVICE = "blog_advice"  # blog_query intent
+    PRODUCT_SUGGESTION = "product_suggestion"  # product_search intent
+    MIXED_CONTENT = "mixed_content"  # Both blogs and products
+    DESIGN_ADVICE = "design_advice"  # design_advice intent
+    CLARIFICATION = "clarification"  # clarification intent
+    GREETING = "greeting"  # greeting intent
+    ERROR = "error"  # System errors
 
 
 @dataclass
-class Product:
-    """Product data structure for frontend rendering"""
+class ContentItem:
+    """Unified content item - replaces separate Product/BlogContent classes"""
 
-    name: str
-    price: str
-    url: str
-    featuredImg: Optional[str] = None
-    discounted_price: Optional[str] = None
-    discount_percentage: Optional[str] = None
-    description: Optional[str] = None
-    category: Optional[str] = None
-
-
-@dataclass
-class BlogContent:
-    """Blog content structure for frontend rendering"""
-
+    id: str
     title: str
-    content: str
-    key_points: Optional[List[str]] = None
-    url: Optional[str] = None
-    category: Optional[str] = None
+    description: str
+    content_type: str  # "blog", "product", "tip"
+    metadata: Dict[str, Any]  # price, category, url, image, etc.
 
 
 @dataclass
-class ContentBlock:
-    """Content block structure for frontend rendering"""
+class AgenticEnhancements:
+    """AI-generated enhancements from agentic tools"""
 
-    type: str  # "tips", "products", "advice", etc.
-    content: Union[List[Product], List[BlogContent], List[str], str]
+    # LLM-generated follow-ups and tips
+    follow_up_questions: List[str]
+    design_complements: List[str]
+
+    # Style intelligence
+    style_compatibility: Dict[str, Any]
+
+    # Quality metrics
+    confidence: float
+    evidence_strength: str  # "strong", "moderate", "weak"
+    degradation_note: Optional[str]
 
 
 @dataclass
 class FrontendResponse:
-    """Complete frontend response structure"""
+    """Complete streamlined frontend response - NO DUPLICATES"""
 
-    # Core response data
+    # === CORE IDENTIFICATION ===
     response_type: ResponseType
     query: str
     intent: str
-    confidence: float
-    entities: Dict[str, Any]
-
-    # Response content
-    main_message: str
-    content_blocks: List[ContentBlock]
-
-    # Interactive elements
-    needs_clarification: bool
-    clarify_question: str
-    suggested_actions: List[str]
-    follow_up_questions: List[str]
-
-    # Metadata
-    prompt_type_used: str
-    tokens_used: int
-    response_time: float
     session_id: str
 
-    # Conversation context
+    # === MAIN CONTENT (SINGLE MESSAGE FIELD) ===
+    message: str  # Single field for main response (eliminates main_message/response/text duplicates!)
+    content_items: List[ContentItem]  # Unified blogs, products, tips
+
+    # === AGENTIC ENHANCEMENTS ===
+    enhancements: AgenticEnhancements
+
+    # === USER CONTEXT ===
+    entities: Dict[str, Any]
     conversation_context: Dict[str, Any]
+
+    # === METADATA ===
+    response_time_ms: float
+    tokens_used: int
+
+    # === INTERACTION STATE ===
+    needs_clarification: bool = False
+    clarification_question: Optional[str] = None
 
 
 class ResponseBuilder:
-    """Builder class for constructing frontend responses"""
+    """Unified response builder for all content types - STREAMLINED"""
 
+    @staticmethod
+    def build_response(
+        # Core inputs
+        query: str,
+        intent: str,
+        message: str,
+        session_id: str,
+        # Retrieved content
+        blogs: List[Dict[str, Any]],
+        products: List[Dict[str, Any]],
+        # Agentic enhancements
+        follow_ups: List[str],
+        complements: List[str],
+        style_compatibility: Dict[str, Any],
+        confidence: float,
+        # Context
+        entities: Dict[str, Any],
+        # Metadata
+        response_time_ms: float = 0.0,
+        tokens_used: int = 0,
+        # Optional
+        degradation_note: Optional[str] = None,
+        needs_clarification: bool = False,
+        clarification_question: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Build unified response for any content type"""
+
+        # Determine response type based on content
+        has_blogs = bool(blogs)
+        has_products = bool(products)
+
+        if intent == "clarification":
+            response_type = ResponseType.CLARIFICATION
+        elif intent == "greeting":
+            response_type = ResponseType.GREETING
+        elif has_blogs and has_products:
+            response_type = ResponseType.MIXED_CONTENT
+        elif has_products:
+            response_type = ResponseType.PRODUCT_SUGGESTION
+        elif has_blogs:
+            response_type = ResponseType.BLOG_ADVICE
+        elif intent in ["design_advice", "blog_query"]:
+            response_type = ResponseType.DESIGN_ADVICE
+        else:
+            response_type = ResponseType.DESIGN_ADVICE
+
+        # Build unified content items
+        content_items = []
+
+        # Add blogs as content items
+        for blog in blogs:
+            content_items.append(
+                {
+                    "id": blog.get("id", ""),
+                    "title": blog.get("title", "Design Tip"),
+                    "description": (
+                        blog.get("content", "")[:200] + "..."
+                        if len(blog.get("content", "")) > 200
+                        else blog.get("content", "")
+                    ),
+                    "content_type": "blog",
+                    "metadata": {
+                        "category": blog.get("category", ""),
+                        "url": blog.get("url", ""),
+                        "source": blog.get("source", ""),
+                    },
+                }
+            )
+
+        # Add products as content items
+        for product in products:
+            content_items.append(
+                {
+                    "id": product.get("id", ""),
+                    "title": product.get("title", "Product"),
+                    "description": product.get("description", ""),
+                    "content_type": "product",
+                    "metadata": {
+                        "price": product.get("price", ""),
+                        "category": product.get("category", ""),
+                        "image": product.get("image", ""),
+                        "url": product.get("url", ""),
+                    },
+                }
+            )
+
+        # Determine evidence strength
+        evidence_strength = (
+            "strong" if confidence > 0.7 else "moderate" if confidence > 0.4 else "weak"
+        )
+
+        # Build enhancements
+        enhancements = {
+            "follow_up_questions": follow_ups,
+            "design_complements": complements,
+            "style_compatibility": style_compatibility,
+            "confidence": confidence,
+            "evidence_strength": evidence_strength,
+            "degradation_note": degradation_note,
+        }
+
+        # Build final response
+        return {
+            "response_type": response_type.value,
+            "query": query,
+            "intent": intent,
+            "session_id": session_id,
+            "message": message,
+            "content_items": content_items,
+            "enhancements": enhancements,
+            "entities": entities,
+            "conversation_context": entities,  # Simplified
+            "response_time_ms": response_time_ms,
+            "tokens_used": tokens_used,
+            "needs_clarification": needs_clarification,
+            "clarification_question": clarification_question,
+        }
+
+    # Legacy methods maintained for backward compatibility
     @staticmethod
     def build_product_suggestion_response(
         query: str,

@@ -19,6 +19,11 @@ backend/trained_deberta_ner_model/
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
 
+# Logs
+logs/
+backend/logs/
+*.log
+
 # OS files
 .DS_Store
 Thumbs.db

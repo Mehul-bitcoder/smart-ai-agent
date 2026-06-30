@@ -47,6 +47,39 @@ PRODUCTS_INDEX_DIR = os.path.join(
     os.path.dirname(__file__), "data_source", "faiss_products"
 )
 os.makedirs(PRODUCTS_INDEX_DIR, exist_ok=True)
+CATALOG_LEXICON_PATH = os.path.join(
+    os.path.dirname(__file__), "data_source", "catalog_lexicon.json"
+)
+
+
+def _save_catalog_lexicon(product_docs: list[Document]) -> None:
+    """Build and persist catalog-driven lexicon (main categories and subcategories)."""
+    try:
+        mains: set[str] = set()
+        sub_by_main: dict[str, set[str]] = {}
+
+        for d in product_docs:
+            if d.metadata.get("content_type") != "product":
+                continue
+            main = str(d.metadata.get("main_category", "")).strip()
+            sub = str(d.metadata.get("sub_category", "")).strip()
+            if not main:
+                continue
+            mains.add(main)
+            sub_by_main.setdefault(main, set())
+            if sub:
+                sub_by_main[main].add(sub)
+
+        lex = {
+            "main_categories": sorted(mains),
+            "sub_categories_by_main": {k: sorted(v) for k, v in sub_by_main.items()},
+        }
+        with open(CATALOG_LEXICON_PATH, "w", encoding="utf-8") as f:
+            json.dump(lex, f, ensure_ascii=False, indent=2)
+        print(f"📘 Catalog lexicon saved: {CATALOG_LEXICON_PATH}")
+    except Exception as e:
+        print(f"⚠️ Failed to save catalog lexicon: {e}")
+
 
 # Optimized batch size for 70-80 API calls
 # Target: 6438 docs / 80 calls = ~80 docs per call
@@ -100,14 +133,24 @@ def process_blog_content(blog_file: str) -> Document:
 
         # Extract filename and title
         filename = os.path.basename(blog_file)
-        title = filename.replace(".md", "").replace("_", " ").title()
+        # Better title extraction - handle hyphens and remove .html extensions
+        title = (
+            filename.replace(".md", "")
+            .replace(".html", "")
+            .replace("-", " ")
+            .replace("_", " ")
+            .title()
+        )
 
         # Clean markdown content
         clean_content = clean_blog_content(content)
 
-        # Create document with basic metadata
+        # Create document with title included in content for better embedding
+        # This ensures title keywords are searchable and rank highly
+        enhanced_content = f"{title}\n\n{clean_content}"
+
         doc = Document(
-            page_content=clean_content,
+            page_content=enhanced_content,
             metadata={
                 "content_type": "blog",
                 "filename": filename,
@@ -334,6 +377,10 @@ def build_unified_faiss_index():
                 if "style" in row and pd.notna(row["style"]):
                     content_parts.append(f"Style: {row['style']}")
 
+                # Room information
+                if "by_room" in row and pd.notna(row["by_room"]):
+                    content_parts.append(f"Rooms: {row['by_room']}")
+
                 # Price information
                 if "mrp" in row and pd.notna(row["mrp"]):
                     content_parts.append(f"Price: {row['mrp']}")
@@ -383,6 +430,20 @@ def build_unified_faiss_index():
                     },
                 )
 
+                # Derive short description from preferred columns
+                short_desc = ""
+                if pd.notna(row.get("pdp_header")):
+                    short_desc = str(row.get("pdp_header", ""))
+                elif pd.notna(row.get("detailed_product_description")):
+                    short_desc = str(row.get("detailed_product_description", ""))
+
+                # Extract rooms
+                rooms_list = []
+                if "by_room" in row and pd.notna(row["by_room"]):
+                    rooms_str = str(row["by_room"]).lower()
+                    # Split by comma and trim whitespace
+                    rooms_list = [r.strip() for r in rooms_str.split(",")]
+
                 doc = Document(
                     page_content=doc_content,
                     metadata={
@@ -397,6 +458,8 @@ def build_unified_faiss_index():
                         "price": str(row.get("mrp", "")),
                         "url": str(row.get("url", "")),
                         "product_image": str(row.get("featuredImg", "")),
+                        # Preferred description field for UI consumption
+                        "description": short_desc,
                         "warranty": str(row.get("warranty", "")),
                         "brand_name": str(row.get("brand_name", "")),
                         "primary_material": str(row.get("primary_material", "")),
@@ -405,6 +468,7 @@ def build_unified_faiss_index():
                         "size": str(row.get("size", "")),
                         "style": str(row.get("style", "")),
                         "priority": 1,  # Product priority (higher than blogs)
+                        "rooms": rooms_list,  # Add rooms to metadata
                         "attributes": norm_meta,
                     },
                 )
@@ -414,6 +478,8 @@ def build_unified_faiss_index():
         return
 
     print(f"📦 Total product documents created: {len(all_docs)}")
+    # Persist catalog lexicon from created product docs
+    _save_catalog_lexicon(all_docs)
 
     # 2. LOAD EXISTING CLEANED BLOGS (no processing needed)
     print("\n📚 Loading Existing Cleaned Blog Data...")
@@ -602,8 +668,104 @@ def build_unified_faiss_index():
     print(f"📞 API calls used: ~{len(split_docs) // optimal_batch_size}")
 
 
-if __name__ == "__main__":
-    build_unified_faiss_index()
+def build_blogs_faiss_index():
+    """Build a separate FAISS index containing ONLY blogs."""
+    print("\n🔧 Building Blogs-only FAISS Index…")
+
+    # Create blogs index directory
+    blogs_index_dir = os.path.join(
+        os.path.dirname(__file__), "data_source", "faiss_blogs"
+    )
+    os.makedirs(blogs_index_dir, exist_ok=True)
+    print(f"📂 Output dir: {blogs_index_dir}")
+
+    # Clean existing blogs index
+    for file in ["index.faiss", "index.pkl"]:
+        file_path = os.path.join(blogs_index_dir, file)
+        if os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+                print(f"🗑️ Removed existing {file} from blogs index")
+            except Exception as cleanup_error:
+                print(f"⚠️ Could not remove {file}: {cleanup_error}")
+
+    # Load blog files
+    blog_md_files = glob(os.path.join(BLOGS_DIR, "*.md"))
+
+    if not blog_md_files:
+        print("⚠️ No blog markdown files found; aborting blogs-only build")
+        return
+
+    print(f"📚 Found {len(blog_md_files)} blog markdown files")
+
+    # Process blog files
+    all_blog_docs = []
+    for md_file in blog_md_files:
+        try:
+            with open(md_file, "r", encoding="utf-8") as f:
+                blog_content = f.read()
+
+            # Extract title from filename
+            filename = os.path.basename(md_file)
+            title = (
+                filename.replace(".md", "")
+                .replace("_", " ")
+                .replace("beautifulhomes_asianpaints_com_blogs_", "")
+                .title()
+            )
+
+            # Clean the content
+            clean_content = clean_blog_content(blog_content)
+
+            # Create document
+            doc = Document(
+                page_content=clean_content,
+                metadata={
+                    "content_type": "blog",
+                    "filename": filename,
+                    "title": title,
+                    "file_path": md_file,
+                    "priority": 2,
+                    "source": "beautifulhomes_asianpaints_com",
+                    "url": f"/blog/{filename}",
+                },
+            )
+            all_blog_docs.append(doc)
+
+        except Exception as e:
+            print(f"⚠️ Error loading blog file {md_file}: {e}")
+            continue
+
+    print(f"📚 Total blog documents for blogs-only index: {len(all_blog_docs)}")
+
+    if not all_blog_docs:
+        print("⚠️ No blog docs to index; aborting blogs-only build")
+        return
+
+    if OPENAI_API_KEY is None:
+        raise ValueError(
+            "Missing OpenAI API Key. Please set OPENAI_API_KEY in your environment."
+        )
+
+    embeddings = OpenAIEmbeddings(openai_api_key=OPENAI_API_KEY)
+
+    # Blogs are typically longer; use smaller batch size
+    blogs_target_calls = 20  # Aim to finish in ~20 calls for better reliability
+    blogs_batch_size = max(50, math.ceil(len(all_blog_docs) / blogs_target_calls))
+    blogs_batch_size = min(blogs_batch_size, 100)  # Cap to avoid large requests
+
+    print(
+        f"🔧 Blogs embedding plan: {len(all_blog_docs)} docs, batch={blogs_batch_size}, expected calls≈{math.ceil(len(all_blog_docs)/blogs_batch_size)}"
+    )
+    print(
+        f"💰 Estimated cost: ~${math.ceil(len(all_blog_docs)/blogs_batch_size) * 0.01:.2f}"
+    )
+
+    vectorstore = create_embeddings_in_batches(
+        all_blog_docs, embeddings, blogs_batch_size
+    )
+    vectorstore.save_local(blogs_index_dir)
+    print(f"✅ Blogs FAISS index saved to {blogs_index_dir}")
 
 
 def build_products_faiss_index():
@@ -670,6 +832,8 @@ def build_products_faiss_index():
                     parts.append(f"Brand: {row['brand_name']}")
                 if "style" in row and pd.notna(row["style"]):
                     parts.append(f"Style: {row['style']}")
+                if "by_room" in row and pd.notna(row["by_room"]):
+                    parts.append(f"Rooms: {row['by_room']}")
                 if "mrp" in row and pd.notna(row["mrp"]):
                     parts.append(f"Price: {row['mrp']}")
                 if "discounted_price" in row and pd.notna(row["discounted_price"]):
@@ -689,6 +853,11 @@ def build_products_faiss_index():
                     or row.get("code")
                     or ""
                 ).strip()
+                # Extract rooms
+                rooms_list = []
+                if "by_room" in row and pd.notna(row["by_room"]):
+                    rooms_str = str(row["by_room"]).lower()
+                    rooms_list = [r.strip() for r in rooms_str.split(",")]
                 meta = {
                     "content_type": "product",
                     "row": i,
@@ -709,6 +878,7 @@ def build_products_faiss_index():
                     "size": str(row.get("size", "")),
                     "style": str(row.get("style", "")),
                     "priority": 1,
+                    "rooms": rooms_list,  # Add rooms to metadata
                 }
                 if prod_id:
                     meta["product_id"] = prod_id
@@ -720,6 +890,11 @@ def build_products_faiss_index():
     print(
         f"📦 Total product documents for products-only index: {len(all_product_docs)}"
     )
+    # Persist catalog lexicon from products-only docs as well
+    try:
+        _save_catalog_lexicon(all_product_docs)
+    except Exception as e:
+        print(f"⚠️ Failed to save catalog lexicon (products-only): {e}")
 
     if not all_product_docs:
         print("⚠️ No product docs to index; aborting products-only build")
@@ -751,3 +926,24 @@ def build_products_faiss_index():
     )
     vectorstore.save_local(PRODUCTS_INDEX_DIR)
     print(f"✅ Products FAISS index saved to {PRODUCTS_INDEX_DIR}")
+
+
+if __name__ == "__main__":
+    print("🔧 Building Separate Indices for Products and Blogs...")
+    print("=" * 60)
+
+    # Build products index first
+    print("\n1️⃣ BUILDING PRODUCTS INDEX")
+    print("-" * 30)
+    build_products_faiss_index()
+
+    # Build blogs index second
+    print("\n2️⃣ BUILDING BLOGS INDEX")
+    print("-" * 30)
+    build_blogs_faiss_index()
+
+    print("\n" + "=" * 60)
+    print("✅ ALL INDICES BUILT SUCCESSFULLY!")
+    print("📦 Products: data_source/faiss_products/")
+    print("📚 Blogs: data_source/faiss_blogs/")
+    print("=" * 60)
